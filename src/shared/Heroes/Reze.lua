@@ -35,6 +35,8 @@ anims.RezeKick = {
 		{ 0.42, Pose.GUARD_POSE, "InOut" },
 	},
 }
+-- mid-air kick barrage for Carpet Bombing, made with the AI animation generator
+anims.RezeBarrage = Anims.FromClip(require(Shared.Clips.RezeBarrage))
 -- pulls the pin on her choker
 anims.RezePin = {
 	Duration = 0.5,
@@ -213,7 +215,9 @@ return {
 							break
 						end
 						g.Place(base + Vector3.new(0, i * 6, 0))
-						C.PlayAnim(ctx.Character, if i % 2 == 1 then "RezeKick" else "Burst", nil, 1.6)
+						if i == 1 then
+							C.PlayAnim(ctx.Character, "RezeBarrage")
+						end
 						C.HeroFX(ctx, "AirBlast", { Pos = vRoot.Position })
 						C.Damage(ctx.Player, hum, B.R.Step, { Color = BLAST })
 						task.wait(0.32)

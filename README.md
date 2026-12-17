@@ -59,6 +59,7 @@ The project lives on GitHub (private repo). Each person works on their own branc
 - `src/server/Lobby.lua`: statues, portal, dummies, menu buttons.
 - `src/client/Controller.client.lua`: controls and reactions to server events.
 - `src/client/AnimPlayer.lua`: plays the animations.
+- `src/shared/Clips/`: animations made with Roblox Studio’s AI animation generator (`generate_animation`), cut, retimed and baked into joint rotations; `Anims.FromClip` turns one into a normal animation. The original generated clips stay in `ServerStorage → RBX_ASSISTANT_ANIMGEN`.
 - `src/client/Emotes.lua`: the emote list and playing Roblox’s default R15 emotes on your character. The kill counter (top right) and the wheel are drawn in `HUD.lua`.
 - `src/client/Effects.lua`: fire, lightning, slashes, screen shake, flashes. `Effects.Burst(name, pos, scale)` plays an artist-made particle burst from `ReplicatedStorage → VFX` (`Hit`, `HeavyHit`, `SlashHit`; taken from the Creator Store "Anime VFX Pack" 13295712552 with all its scripts removed). A hero with `M1.Slash = true` gets the slash burst on its hits.
 - `src/client/HUD.lua`: the whole interface.

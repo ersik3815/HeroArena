@@ -569,6 +569,21 @@ Anims.Pose = {
 	GUARD_POSE = GUARD_POSE,
 } :: any
 
+-- Builds an animation from baked clip data (src/shared/Clips): each key is
+-- { time, { Joint = { x, y, z } } } in degrees, Root = { x, y, z, rx, ry, rz }.
+-- Keys are close together, so they blend linearly.
+function Anims.FromClip(clip: { Duration: number, Keys: { any } }, fadeIn: number?, fadeOut: number?): any
+	local keys = {}
+	for _, k in clip.Keys do
+		local pose = {}
+		for joint, v in k[2] do
+			pose[joint] = if #v == 6 then T(v[1], v[2], v[3], v[4], v[5], v[6]) else A(v[1], v[2], v[3])
+		end
+		table.insert(keys, { k[1], pose })
+	end
+	return { Duration = clip.Duration, FadeIn = fadeIn or 0.08, FadeOut = fadeOut or 0.15, Keys = keys }
+end
+
 -- Add a hero's animations (Controller calls this while loading heroes)
 function Anims.Register(list: { [string]: any })
 	for name, def in list do
