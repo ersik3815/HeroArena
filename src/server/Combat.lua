@@ -271,6 +271,8 @@ export type DamageOptions = {
 	Heavy: boolean?,
 	Color: Color3?,
 	Freeze: boolean?,
+	Down: number?, -- сбит с ног (рукопашка): сколько лежит
+	Protect: number?, -- сколько секунд защита после сбивания
 }
 
 -- Все герои (Main передаёт список при запуске): нужны для пассивок
@@ -296,6 +298,9 @@ function Combat.Damage(attacker: Player?, hum: Humanoid, amount: number, opts: D
 	local victim = Players:GetPlayerFromCharacter(char)
 	if victim and not victim:GetAttribute("InArena") then
 		return false -- в лобби бить нельзя
+	end
+	if Combat.IsProtected(hum) then
+		return false -- лежит после рукопашки или только что встал: защита
 	end
 	local attackerChar = attacker and attacker.Character
 	if attacker then
@@ -370,9 +375,45 @@ function Combat.Damage(attacker: Player?, hum: Humanoid, amount: number, opts: D
 		Heavy = o.Heavy,
 		Color = o.Color,
 		Pos = root and root.Position,
-		Stun = hardStun,
+		Stun = if o.Down then nil else hardStun,
+		Down = if armor then nil else o.Down,
+		Protect = if armor then nil else o.Protect,
 		Armor = armor or nil,
 	})
+	return true
+end
+
+---------------------------------------------------------------------
+-- Рукопашка: кто первый попал — сбивает с ног.
+-- Соперник лежит b.DownTime секунд, пока лежит и ещё b.ProtectAfter — по нему ничего не проходит.
+-- Сбитый герой бросает навык, который делал (он оглушён — ctx.CanContinue() даёт false).
+---------------------------------------------------------------------
+function Combat.IsProtected(hum: Humanoid): boolean
+	return (hum:GetAttribute("ProtectedUntil") or 0) > now()
+end
+
+function Combat.KnockDown(attacker: Player?, hum: Humanoid, b: { [string]: any }, dir: Vector3): boolean
+	local char = hum.Parent :: Model
+	local ok = Combat.Damage(attacker, hum, b.Damage, {
+		Knockback = dir * b.Knockback + Vector3.new(0, b.Lift, 0),
+		KnockTime = 0.2,
+		Stun = b.DownTime,
+		StunSpeed = 0,
+		Heavy = true,
+		Color = b.Color,
+		Down = b.DownTime,
+		Protect = b.DownTime + b.ProtectAfter,
+	})
+	if not ok or hum.Health <= 0 then
+		return ok
+	end
+	-- в броне (Доспех Берсерка и т.п.) с ног не сбить и защиты не даём
+	if Combat.Mod(char, "Armor", false) == true then
+		return true
+	end
+	hum:SetAttribute("ProtectedUntil", now() + b.DownTime + b.ProtectAfter)
+	-- если он кого-то держал в захвате — отпускает
+	Combat.BreakGrabsBy(char)
 	return true
 end
 
@@ -388,6 +429,15 @@ export type Grab = {
 	Release: (velocity: Vector3?, time: number?) -> (),
 }
 
+-- Кто кого сейчас держит (чтобы сбитый с ног отпускал захват)
+local activeGrabs: { [Model]: any } = {}
+function Combat.BreakGrabsBy(char: Model)
+	local g = activeGrabs[char]
+	if g then
+		g.Release()
+	end
+end
+
 -- Поставить модель так, чтобы её HumanoidRootPart оказался в cf (точка опоры у моделей бывает разной)
 local function placeRoot(model: Model, root: BasePart, cf: CFrame)
 	model:PivotTo(cf * root.CFrame:ToObjectSpace(model:GetPivot()))
@@ -397,7 +447,7 @@ function Combat.Grab(ctx: any, victim: Humanoid, duration: number, offset: CFram
 	local vChar = victim.Parent :: Model
 	local vRoot = vChar and vChar:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local aRoot = ctx.Root :: BasePart
-	if not vRoot or not aRoot or victim.Health <= 0 or victim:GetAttribute("Grabbed") then
+	if not vRoot or not aRoot or victim.Health <= 0 or victim:GetAttribute("Grabbed") or Combat.IsProtected(victim) then
 		return nil
 	end
 	local vPlayer = Players:GetPlayerFromCharacter(vChar)
@@ -439,6 +489,9 @@ function Combat.Grab(ctx: any, victim: Humanoid, duration: number, offset: CFram
 			return
 		end
 		g.Active = false
+		if activeGrabs[ctx.Character] == g then
+			activeGrabs[ctx.Character] = nil
+		end
 		victim:SetAttribute("Grabbed", nil)
 		if aRoot.Parent then
 			aRoot.Anchored = false
@@ -450,6 +503,7 @@ function Combat.Grab(ctx: any, victim: Humanoid, duration: number, offset: CFram
 			end
 		end
 	end
+	activeGrabs[ctx.Character] = g
 	-- страховка: отпустить в любом случае
 	task.delay(duration + 0.6, function()
 		g.Release()

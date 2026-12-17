@@ -14,6 +14,7 @@ local StarterGui = game:GetService("StarterGui")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Balance = require(Shared:WaitForChild("Balance"))
 local AnimPlayer = require(script.Parent:WaitForChild("AnimPlayer"))
 local Effects = require(script.Parent:WaitForChild("Effects"))
 local HUD = require(script.Parent:WaitForChild("HUD"))
@@ -163,7 +164,7 @@ local function canAct(): boolean
 end
 
 ---------------------------------------------------------------------
--- Удар рукой (ЛКМ): комбо из 4 ударов
+-- ЛКМ — рукопашка: один удар, кто первый попал — сбивает с ног (цифры в Shared/Balance.lua)
 ---------------------------------------------------------------------
 local function tryM1()
 	local now = os.clock()
@@ -171,41 +172,25 @@ local function tryM1()
 		return
 	end
 	local hero = myHero()
-	local m = hero and hero.M1 -- свой удар героя (меч, пилы...) или кулаки
-	local hits = if m then m.Hits else Config.Combo.Hits
-	if now - lastM1 > Config.Combo.Reset then
-		combo = 0
-	end
-	combo = combo % hits + 1
-	lastM1 = now
-	local final = combo == hits
+	local m = hero and hero.M1 -- свой вид удара у героя (пилы, меч...) или кулак
+	local b = Balance.MeleeFor(hero and hero.Id)
 	local speed = formMod("M1Speed", 1)
-	local gap = if final
-		then (if m then m.FinisherGap or Config.Combo.FinisherGap else Config.Combo.FinisherGap)
-		else (if m then m.Gap or Config.Combo.Gap else Config.Combo.Gap)
-	gap /= speed
+	local gap = b.Cooldown / speed
 	cd.M1 = now + gap
-	busyUntil = now + 0.15
+	busyUntil = now + b.Windup / speed + 0.12
 
 	local aim = getAim()
 	local flat = (aim - (root :: BasePart).Position) * Vector3.new(1, 0, 1)
-	faceAim(0.28 + (if m then 0.12 else 0))
-	if m then
-		AnimPlayer.Play(char, m.Anims[combo], speed)
-		local fx = hero.FX and hero.FX.M1
-		if fx then
-			task.spawn(pcall, fx, Effects, { Char = char, Hero = hero.Id, Index = combo, Mine = true })
-		end
-		local step = if m.Step then m.Step[combo] else (if final then 24 else 10)
-		if flat.Magnitude > 0.5 and step and step > 0 then
-			push(flat.Unit * step, 0.1)
-		end
+	faceAim(0.4)
+	AnimPlayer.Play(char, if m and m.Anim then m.Anim else "Punch1", speed)
+	local fx = hero and hero.FX and hero.FX.M1
+	if fx then
+		task.spawn(pcall, fx, Effects, { Char = char, Hero = hero.Id, Index = 1, Mine = true })
 	else
-		AnimPlayer.Play(char, "Punch" .. combo)
-		Effects.Sound(if final then S.Swing2 else S.Swing, root, 0.5, if final then 0.85 else 0.95 + combo * 0.06)
-		if flat.Magnitude > 0.5 then
-			push(flat.Unit * (if final then 30 else 14), 0.09) -- шаг вперёд вместе с ударом
-		end
+		Effects.Sound(S.Swing2, root, 0.55, 0.9)
+	end
+	if flat.Magnitude > 0.5 then
+		push(flat.Unit * 16, 0.1) -- шаг вперёд вместе с ударом
 	end
 	ActionRemote:FireServer("M1", aim)
 	HUD.SetCooldown("M1", gap)
@@ -449,9 +434,21 @@ function FX.Hit(d)
 		hitSide[victim] = not hitSide[victim]
 		AnimPlayer.Play(victim, if heavy then "HitHeavy" elseif hitSide[victim] then "Hit1" else "Hit2")
 		AnimPlayer.Pause(victim, if heavy then 0.12 else 0.06)
-		if d.Stun then
+		if d.Down then
+			-- сбит с ног: лежит, потом встаёт
+			local v = victim :: Model
+			AnimPlayer.Loop(v, "Downed", d.Down)
+			task.delay(d.Down, function()
+				if v.Parent then
+					AnimPlayer.Play(v, "GetUp")
+				end
+			end)
+		elseif d.Stun then
 			AnimPlayer.Loop(victim, "Dazed", d.Stun)
 			Effects.StunStars(victim, d.Stun)
+		end
+		if d.Protect then
+			Effects.Protect(victim, d.Protect)
 		end
 	end
 	if attacker then

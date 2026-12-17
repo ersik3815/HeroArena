@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Balance = require(Shared:WaitForChild("Balance"))
 local Combat = require(script.Parent.Combat)
 local Lobby = require(script.Parent.Lobby)
 
@@ -66,74 +67,37 @@ local function getState(player: Player): State
 end
 
 ---------------------------------------------------------------------
--- ЛКМ: у героя может быть свой удар (hero.M1 — например, меч),
--- иначе — кулаки: комбо из 4 ударов, последний отбрасывает
+-- ЛКМ — рукопашка (правила и цифры в Shared/Balance.lua):
+-- один удар; кто первый попал — сбивает соперника с ног (он лежит под защитой).
+-- Если атакующего самого сбили во время замаха — его удар не проходит.
+-- У героя может быть свой вид удара: hero.M1 = { Name, Anim, OnSwing } и hero.FX.M1.
 ---------------------------------------------------------------------
 local function doM1(player: Player, state: State, char: Model, root: BasePart, aim: Vector3): number
 	local hero = Heroes[player:GetAttribute("Hero") or ""]
 	local m = hero and hero.M1
-	local hits = if m then m.Hits else Config.Combo.Hits
-	local t = os.clock()
-	if t - state.lastHit > Config.Combo.Reset then
-		state.combo = 0
-	end
-	state.combo = state.combo % hits + 1
-	state.lastHit = t
-	local index = state.combo
-	local final = index == hits
+	local b = Balance.MeleeFor(hero and hero.Id)
+	b.Color = if m then m.Color else nil
 	local speed = Combat.Mod(char, "M1Speed", 1)
 
-	Combat.PlayAnim(char, if m then m.Anims[index] else "Punch" .. index, player)
+	Combat.PlayAnim(char, if m and m.Anim then m.Anim else "Punch1", player)
 	if m then
-		Combat.FX("M1", { Char = char, Hero = hero.Id, Index = index }, player)
+		Combat.FX("M1", { Char = char, Hero = hero.Id, Index = 1 }, player)
 	end
 
-	-- удар попадает в момент, когда рука (или меч) вытянута
-	task.delay((if m then m.HitDelay or 0.1 else 0.08) / speed, function()
+	task.delay(b.Windup / speed, function()
 		local hum = char:FindFirstChildOfClass("Humanoid")
-		if not root.Parent or not hum or hum.Health <= 0 or Combat.IsStunned(hum) then
-			return
+		if not root.Parent or not hum or hum.Health <= 0 or Combat.IsStunned(hum) or root.Anchored then
+			return -- сбили во время замаха
 		end
-		local reach = if m then m.Reach or 4 else 3.6
-		local box = if m then m.Box or Vector3.new(6, 6, 6) else Vector3.new(5.5, 6, 5.5)
-		local cf = CFrame.lookAt(root.Position, root.Position + aim) * CFrame.new(0, 0, -reach)
-		-- герой может сделать что-то своё в момент удара (например, сбить мечом снаряды)
+		local cf = CFrame.lookAt(root.Position, root.Position + aim) * CFrame.new(0, 0, -b.Reach)
 		if m and m.OnSwing then
-			task.spawn(pcall, m.OnSwing, char, cf, box, index, Combat)
+			task.spawn(pcall, m.OnSwing, char, cf, b.Box, 1, Combat)
 		end
-		for _, target in Combat.HitBox(cf, box, char) do
-			if m then
-				local kb = if m.Knockback then m.Knockback[index] else (if final then 60 else 10)
-				local lift = if m.Lift then m.Lift[index] else (if final then 30 else 0)
-				local stun = if m.Stun then m.Stun[index] else (if final then 0.8 else 0.45)
-				Combat.Damage(player, target, m.Damage[index] or 6, {
-					Knockback = aim * (kb or 10) + Vector3.new(0, lift or 0, 0),
-					KnockTime = if final then 0.22 else 0.15,
-					Stun = stun,
-					StunSpeed = if final then 0 else 4,
-					Heavy = final or m.Heavy == true,
-					Color = m.Color,
-				})
-				if m.OnHit then
-					task.spawn(pcall, m.OnHit, char, target, index, Combat)
-				end
-			elseif final then
-				Combat.Damage(player, target, Config.Combo.Damage[index] or 5, {
-					Knockback = aim * 65 + Vector3.new(0, 32, 0),
-					KnockTime = 0.22,
-					Stun = 0.8,
-					StunSpeed = 0,
-					Heavy = true,
-				})
-			else
-				Combat.Damage(player, target, Config.Combo.Damage[index] or 5, { Knockback = aim * 10, Stun = 0.45, StunSpeed = 4 })
-			end
+		for _, target in Combat.HitBox(cf, b.Box, char) do
+			Combat.KnockDown(player, target, b, aim)
 		end
 	end)
-	local gap = if final
-		then (if m then m.FinisherGap or Config.Combo.FinisherGap else Config.Combo.FinisherGap)
-		else (if m then m.Gap or Config.Combo.Gap else Config.Combo.Gap)
-	return gap / speed
+	return b.Cooldown / speed
 end
 
 ---------------------------------------------------------------------
@@ -386,4 +350,10 @@ if game:GetService("RunService"):IsStudio() then
 		return Combat.Damage(nil, hum, amount, opts)
 	end
 	dbg.Parent = game:GetService("ServerStorage")
+	local dbgDown = Instance.new("BindableFunction")
+	dbgDown.Name = "DebugKnockDown"
+	dbgDown.OnInvoke = function(hum: Humanoid)
+		return Combat.KnockDown(nil, hum, Balance.MeleeFor(nil), Vector3.new(0, 0, -1))
+	end
+	dbgDown.Parent = game:GetService("ServerStorage")
 end

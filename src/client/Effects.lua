@@ -947,6 +947,27 @@ function Effects.SpeedLines(duration: number, color: Color3?)
 	end)
 end
 
+-- Защита после падения: персонаж мерцает белым, пока его нельзя бить
+function Effects.Protect(char: Model, duration: number)
+	local old = char:FindFirstChild("ProtectGlow")
+	if old then
+		old:Destroy()
+	end
+	local h = Instance.new("Highlight")
+	h.Name = "ProtectGlow"
+	h.FillColor = Color3.fromRGB(200, 230, 255)
+	h.OutlineColor = WHITE
+	h.DepthMode = Enum.HighlightDepthMode.Occluded
+	h.Parent = char
+	Effects.Animate(duration, function(a)
+		local pulse = 0.5 + 0.5 * math.sin(a * duration * 14)
+		h.FillTransparency = 0.55 + 0.35 * pulse
+		h.OutlineTransparency = 0.2 + 0.5 * pulse
+	end, function()
+		h:Destroy()
+	end)
+end
+
 -- Огромная надпись на весь экран (название ульты: «ГИГА ДРИЛЛ БРЕЙК!!» и т.п.)
 function Effects.BigText(text: string, color: Color3?, duration: number?)
 	local life = duration or 1.1

@@ -6,14 +6,7 @@ Config.BaseSpeed = 18
 Config.BaseJump = 7.5
 Config.RespawnTime = 3
 
--- Обычные удары (ЛКМ): комбо из 4 ударов
-Config.Combo = {
-	Hits = 4,
-	Reset = 1.1, -- через сколько секунд без ударов комбо начинается заново
-	Gap = 0.32, -- пауза между ударами
-	FinisherGap = 0.95, -- пауза после последнего (сильного) удара
-	Damage = { 5, 5, 6, 10 },
-}
+-- Рукопашка (ЛКМ) — в Balance.lua
 
 -- Рывок (Q)
 Config.Dash = {

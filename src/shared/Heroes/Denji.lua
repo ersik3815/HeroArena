@@ -12,6 +12,7 @@ local Shared = script.Parent.Parent
 local Config = require(Shared.Config)
 local Anims = require(Shared.Anims)
 local S = Config.Sounds
+local B = require(Shared.Balance).Denji -- цифры героя (урон, перезарядки)
 local A, T, P = Anims.A, Anims.T, Anims.P
 local Pose = Anims.Pose
 
@@ -318,7 +319,7 @@ end
 return {
 	Id = "Denji",
 	Name = "Денджи",
-	Order = 4,
+	Order = 1,
 	New = true,
 	Color = COLOR,
 	Color2 = BLOOD,
@@ -354,27 +355,17 @@ return {
 		end
 	end,
 
+	-- ЛКМ: удар крест-накрест обеими пилами (урон и перезарядка — в Balance.lua)
 	M1 = {
 		Name = "Пилы",
-		Hits = 4,
-		Anims = { "DenjiSaw1", "DenjiSaw2", "DenjiSaw3", "DenjiSaw4" },
-		Gap = 0.3,
-		FinisherGap = 0.85,
-		HitDelay = 0.12,
-		Damage = { 5, 5, 6, 11 },
-		Reach = 4.2,
-		Box = Vector3.new(7, 6, 7),
-		Knockback = { 6, 6, 8, 70 },
-		Lift = { 0, 0, 0, 34 },
-		Stun = { 0.45, 0.45, 0.45, 0.9 },
-		Step = { 12, 12, 14, 26 },
+		Anim = "DenjiSaw3",
 		Color = COLOR,
 	},
 
 	Passive = {
 		Name = "Шнур Почиты",
 		Description = "Удары лечат. Раз за жизнь после смертельного удара дёргает шнур и встаёт",
-		Lifesteal = 0.12,
+		Lifesteal = B.Passive.Lifesteal,
 		OnLethal = function(char: Model, hum: Humanoid, C: any): boolean
 			if char:GetAttribute("CordUsed") then
 				return false
@@ -389,7 +380,7 @@ return {
 			C.FX("Hero", { Hero = "Denji", Fx = "Cord", Char = char })
 			task.delay(0.45, function()
 				if hum.Health > 0 then
-					hum.Health = math.max(hum.Health, hum.MaxHealth * 0.35)
+					hum.Health = math.max(hum.Health, hum.MaxHealth * B.Passive.ReviveHealth)
 				end
 			end)
 			C.SetForm(char, "Бешеный мотор", 6, { Damage = 1.2, Speed = 22, M1Speed = 1.25 })
@@ -400,7 +391,7 @@ return {
 	E = {
 		Name = "Цепь",
 		Icon = "⛓",
-		Cooldown = 7,
+		Cooldown = B.E.Cooldown,
 		Anim = "DenjiChainThrow",
 		Lock = 0.35,
 		Description = "Пила на цепи притягивает врага. E ещё раз — летишь к нему",
@@ -420,7 +411,7 @@ return {
 				OnHit = function(hum: Humanoid)
 					local vChar = hum.Parent :: Model
 					local vRoot = vChar and vChar:FindFirstChild("HumanoidRootPart") :: BasePart?
-					if not C.Damage(ctx.Player, hum, 6, { Stun = 1.1, StunSpeed = 0, Color = COLOR }) then
+					if not C.Damage(ctx.Player, hum, B.E.Hit, { Stun = 1.1, StunSpeed = 0, Color = COLOR }) then
 						return
 					end
 					if not vRoot or not ctx.Root.Parent then
@@ -439,7 +430,7 @@ return {
 					C.PlayAnim(ctx.Character, "DenjiUpper")
 					task.wait(0.12)
 					C.HeroFX(ctx, "SawSparks", { Pos = vRoot.Position })
-					C.Damage(ctx.Player, hum, 8, {
+					C.Damage(ctx.Player, hum, B.E.Uppercut, {
 						Knockback = Vector3.new(0, 54, 0) + ctx.Aim * 6,
 						KnockTime = 0.2,
 						Stun = 1.1,
@@ -478,7 +469,7 @@ return {
 				local away = (vRoot.Position - ctx.Root.Position) * Vector3.new(1, 0, 1)
 				away = if away.Magnitude > 0.1 then away.Unit else ctx.Aim
 				-- впечатывает в землю
-				C.Damage(ctx.Player, hum, 11, {
+				C.Damage(ctx.Player, hum, B.E.Recast, {
 					Knockback = away * 40 + Vector3.new(0, -70, 0),
 					KnockTime = 0.22,
 					Stun = 1,
@@ -493,7 +484,7 @@ return {
 	R = {
 		Name = "Мясорубка",
 		Icon = "🪚",
-		Cooldown = 15,
+		Cooldown = B.R.Cooldown,
 		Anim = "DenjiRev",
 		Lock = 0.7,
 		Ultimate = true,
@@ -519,7 +510,7 @@ return {
 				C.PlayAnim(ctx.Character, "DenjiSpin")
 				C.HeroFX(ctx, "Spin", { Char = ctx.Character })
 				for _, hum in C.HitRadius(ctx.Root.Position, 10, ctx.Character) do
-					C.Damage(ctx.Player, hum, 12, {
+					C.Damage(ctx.Player, hum, B.R.Miss, {
 						Knockback = C.Away(ctx.Root.Position, hum, ctx.Aim) * 60 + Vector3.new(0, 25, 0),
 						Stun = 0.7,
 						StunSpeed = 0,
@@ -532,13 +523,13 @@ return {
 			local victim = target :: Humanoid
 			local vRoot = g.VictimChar:FindFirstChild("HumanoidRootPart") :: BasePart
 			C.HeroFX(ctx, "Grind", { Char = ctx.Character, Time = 1.6 })
-			for i = 1, 7 do
+			for i = 1, B.R.Ticks do
 				if not g.Active or victim.Health <= 0 or not ctx.Character.Parent then
 					break
 				end
 				C.PlayAnim(ctx.Character, if i % 2 == 1 then "DenjiSaw1" else "DenjiSaw2", nil, 1.8)
 				task.wait(0.09)
-				C.Damage(ctx.Player, victim, 4, { Color = COLOR })
+				C.Damage(ctx.Player, victim, B.R.Tick, { Color = COLOR })
 				C.HeroFX(ctx, "SawSparks", { Pos = vRoot.Position, Small = true })
 				task.wait(0.13)
 			end
@@ -546,7 +537,7 @@ return {
 				C.PlayAnim(ctx.Character, "DenjiSaw4", nil, 1.2)
 				task.wait(0.2)
 				C.HeroFX(ctx, "SawSparks", { Pos = vRoot.Position })
-				C.Damage(ctx.Player, victim, 14, { Stun = 1.2, StunSpeed = 0, Heavy = true, Color = BLOOD })
+				C.Damage(ctx.Player, victim, B.R.Final, { Stun = 1.2, StunSpeed = 0, Heavy = true, Color = BLOOD })
 			end
 			g.Release(ctx.Aim * 95 + Vector3.new(0, 45, 0), 0.25)
 		end,
@@ -561,7 +552,7 @@ return {
 			if not root then
 				return
 			end
-			local i = d.Index or 1
+			local i = 3 -- один удар крест-накрест
 			fx.Sound(if i == 4 then S.SawDouble elseif i % 2 == 0 then S.SawSwing2 else S.SawSwing, root, 0.55, 0.95 + math.random() * 0.1)
 			local base = root.CFrame * CFrame.new(0, 0.4, -1.2)
 			if i == 1 then
