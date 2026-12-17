@@ -1,8 +1,8 @@
--- Controller: управление (ЛКМ / Q / E / R), прицел мышкой, рывок,
--- и всё, что присылает сервер: анимации, эффекты, сообщения.
+-- Controller: controls (LMB / Q / E / R), mouse aim, dash,
+-- and everything the server sends: animations, effects, messages.
 --
--- Свои удары игрок видит сразу (без задержки интернета),
--- а сервер проверяет попадания и рассылает эффекты остальным.
+-- The player sees their own attacks instantly (no network delay),
+-- and the server checks hits and sends effects to everyone else.
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -25,7 +25,7 @@ local WHITE = Color3.new(1, 1, 1)
 
 local player = Players.LocalPlayer
 
--- Все герои (и их собственные анимации)
+-- All heroes (and their own animations)
 local Anims = require(Shared:WaitForChild("Anims"))
 local Heroes: { [string]: any } = {}
 for _, m in Shared:WaitForChild("Heroes"):GetChildren() do
@@ -37,7 +37,7 @@ for _, m in Shared:WaitForChild("Heroes"):GetChildren() do
 				Anims.Register(hero.Anims)
 			end
 		else
-			warn("Герой не загрузился:", m.Name, hero)
+			warn("Hero failed to load:", m.Name, hero)
 		end
 	end
 end
@@ -49,21 +49,21 @@ local CooldownRemote = Remotes:WaitForChild("Cooldown") :: RemoteEvent
 local NotifyRemote = Remotes:WaitForChild("Notify") :: RemoteEvent
 local FXRemote = Remotes:WaitForChild("FX") :: RemoteEvent
 
--- Прячем стандартную полоску здоровья и рюкзак: у нас свои
+-- Hide the default health bar and backpack: we have our own
 pcall(function()
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 end)
 
 ---------------------------------------------------------------------
--- Состояние
+-- State
 ---------------------------------------------------------------------
 local char: Model? = nil
 local hum: Humanoid? = nil
 local root: BasePart? = nil
 
 local cd: { [string]: number } = { M1 = 0, Q = 0, E = 0, R = 0 }
-local recastUntil: { [string]: number } = { E = 0, R = 0 } -- до какого времени можно нажать навык второй раз
+local recastUntil: { [string]: number } = { E = 0, R = 0 } -- until when an ability can be pressed a second time
 local busyUntil = 0
 local combo, lastM1 = 0, 0
 local faceUntil = 0
@@ -79,7 +79,7 @@ local function myHero(): any
 end
 
 ---------------------------------------------------------------------
--- Прицел: куда показывает мышка
+-- Aim: where the mouse points
 ---------------------------------------------------------------------
 local aimParams = RaycastParams.new()
 aimParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -94,20 +94,20 @@ local function getAim(): Vector3
 	end
 	local spots = workspace:FindFirstChild("GameSpots")
 	if spots then
-		table.insert(filter, spots) -- невидимые стены не мешают целиться
+		table.insert(filter, spots) -- invisible walls don't block aiming
 	end
 	aimParams.FilterDescendantsInstances = filter
 	local hit = workspace:Raycast(ray.Origin, ray.Direction * 600, aimParams)
 	return if hit then hit.Position else ray.Origin + ray.Direction * 600
 end
 
--- Повернуть персонажа к прицелу на время удара
+-- Turn the character toward the aim during an attack
 local function faceAim(duration: number)
 	faceUntil = math.max(faceUntil, os.clock() + duration)
 end
 
 ---------------------------------------------------------------------
--- Помощники движения и камеры
+-- Movement and camera helpers
 ---------------------------------------------------------------------
 local function push(velocity: Vector3, duration: number)
 	if not root then
@@ -119,7 +119,7 @@ local function push(velocity: Vector3, duration: number)
 	local lv = Instance.new("LinearVelocity")
 	lv.Attachment0 = att
 	lv.ForceLimitMode = Enum.ForceLimitMode.PerAxis
-	lv.MaxAxesForce = Vector3.new(1e5, 0, 1e5) -- вверх-вниз не держим: гравитация работает
+	lv.MaxAxesForce = Vector3.new(1e5, 0, 1e5) -- don't hold up/down: gravity keeps working
 	lv.RelativeTo = Enum.ActuatorRelativeTo.World
 	lv.VectorVelocity = velocity
 	lv.Parent = root
@@ -138,7 +138,7 @@ local function fovPunch(amount: number, time: number)
 	fovTween:Play()
 end
 
--- Значение формы героя (Доспех Берсерка и т.п.), которое прислал сервер
+-- A form value sent by the server (Berserker Armor etc.)
 local function formMod(key: string, default: any): any
 	local v = char and char:GetAttribute("Mod_" .. key)
 	if v == nil then
@@ -152,7 +152,7 @@ local function canAct(): boolean
 		return false
 	end
 	if root.Anchored then
-		return false -- в захвате
+		return false -- grabbed
 	end
 	if not player:GetAttribute("InArena") then
 		return false
@@ -164,7 +164,7 @@ local function canAct(): boolean
 end
 
 ---------------------------------------------------------------------
--- ЛКМ — рукопашка: один удар, кто первый попал — сбивает с ног (цифры в Shared/Balance.lua)
+-- LMB melee: one hit, whoever lands first knocks the other down (numbers in Shared/Balance.lua)
 ---------------------------------------------------------------------
 local function tryM1()
 	local now = os.clock()
@@ -172,7 +172,7 @@ local function tryM1()
 		return
 	end
 	local hero = myHero()
-	local m = hero and hero.M1 -- свой вид удара у героя (пилы, меч...) или кулак
+	local m = hero and hero.M1 -- the hero's own hit look (saws, sword...) or a fist
 	local b = Balance.MeleeFor(hero and hero.Id)
 	local speed = formMod("M1Speed", 1)
 	local gap = b.Cooldown / speed
@@ -190,7 +190,7 @@ local function tryM1()
 		Effects.Sound(S.Swing2, root, 0.55, 0.9)
 	end
 	if flat.Magnitude > 0.5 then
-		push(flat.Unit * 16, 0.1) -- шаг вперёд вместе с ударом
+		push(flat.Unit * 16, 0.1) -- step forward with the hit
 	end
 	ActionRemote:FireServer("M1", aim)
 	HUD.SetCooldown("M1", gap)
@@ -198,7 +198,7 @@ local function tryM1()
 end
 
 ---------------------------------------------------------------------
--- Рывок (Q)
+-- Dash (Q)
 ---------------------------------------------------------------------
 local function tryDash()
 	local now = os.clock()
@@ -209,7 +209,7 @@ local function tryDash()
 	local h = hum :: Humanoid
 	cd.Q = now + Config.Dash.Cooldown
 
-	-- куда бежим: куда жмёшь WASD, иначе — куда смотрит камера
+	-- direction: where WASD points, otherwise where the camera looks
 	local dir = h.MoveDirection * Vector3.new(1, 0, 1)
 	if dir.Magnitude < 0.1 then
 		dir = workspace.CurrentCamera.CFrame.LookVector * Vector3.new(1, 0, 1)
@@ -224,7 +224,7 @@ local function tryDash()
 	AnimPlayer.Play(char, "Dash")
 
 	local hero = myHero()
-	-- свой эффект рывка у героя (например, взрыв у Резе в форме бомбы)
+	-- the hero's own dash effect (for example Reze's explosion in bomb form)
 	if hero and hero.FX and hero.FX.Dash then
 		task.spawn(pcall, hero.FX.Dash, Effects, { Char = char, Hero = hero.Id, Mine = true })
 	end
@@ -250,7 +250,7 @@ local function tryDash()
 end
 
 ---------------------------------------------------------------------
--- Навыки героя (E и R)
+-- Hero abilities (E and R)
 ---------------------------------------------------------------------
 local function tryAbility(slot: string)
 	local hero = myHero()
@@ -259,7 +259,7 @@ local function tryAbility(slot: string)
 		return
 	end
 	local now = os.clock()
-	-- второе нажатие (Recast): работает даже на перезарядке
+	-- second press (Recast): works even during the cooldown
 	local r = ability.Recast
 	if r and now < (recastUntil[slot] or 0) then
 		if not canAct() then
@@ -304,7 +304,7 @@ local function tryAbility(slot: string)
 	ActionRemote:FireServer(slot, aim)
 	HUD.SetCooldown(slot, cooldown)
 	HUD.Pressed(slot)
-	-- второе нажатие откроется само — показываем сразу, не ждём сервер
+	-- the second press opens by itself: show it now, don't wait for the server
 	if r and not r.Manual then
 		local w = r.Window or 3
 		recastUntil[slot] = now + w
@@ -313,7 +313,7 @@ local function tryAbility(slot: string)
 end
 
 ---------------------------------------------------------------------
--- Кнопки
+-- Input
 ---------------------------------------------------------------------
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then
@@ -342,7 +342,7 @@ RunService.RenderStepped:Connect(function()
 	if not h or not r or not r.Parent then
 		return
 	end
-	-- во время удара смотрим туда, куда целимся
+	-- during an attack, face where we aim
 	if os.clock() < faceUntil and h.Health > 0 then
 		h.AutoRotate = false
 		local flat = (getAim() - r.Position) * Vector3.new(1, 0, 1)
@@ -352,14 +352,14 @@ RunService.RenderStepped:Connect(function()
 	elseif not h.AutoRotate then
 		h.AutoRotate = true
 	end
-	-- зажал ЛКМ — бьёт сам
+	-- holding LMB keeps attacking
 	if holdingM1 then
 		tryM1()
 	end
 end)
 
 ---------------------------------------------------------------------
--- Персонаж
+-- Character
 ---------------------------------------------------------------------
 local function onCharacter(c: Model)
 	char = c
@@ -408,7 +408,7 @@ player:GetAttributeChangedSignal("Hero"):Connect(updateHero)
 updateHero()
 
 ---------------------------------------------------------------------
--- Эффекты от сервера
+-- Effects from the server
 ---------------------------------------------------------------------
 local FX = {}
 local hitSide: { [Model]: boolean } = {}
@@ -429,13 +429,13 @@ function FX.Hit(d)
 	end
 	local heavy = d.Heavy == true
 
-	-- жертва вздрагивает (если не в броне)
+	-- the victim flinches (unless armored)
 	if victim and not d.Armor then
 		hitSide[victim] = not hitSide[victim]
 		AnimPlayer.Play(victim, if heavy then "HitHeavy" elseif hitSide[victim] then "Hit1" else "Hit2")
 		AnimPlayer.Pause(victim, if heavy then 0.12 else 0.06)
 		if d.Down then
-			-- сбит с ног: лежит, потом встаёт
+			-- knocked down: lies, then gets up
 			local v = victim :: Model
 			AnimPlayer.Loop(v, "Downed", d.Down)
 			task.delay(d.Down, function()
@@ -455,7 +455,7 @@ function FX.Hit(d)
 		AnimPlayer.Pause(attacker, if heavy then 0.1 else 0.05)
 	end
 
-	-- искры в точке удара (между бойцами)
+	-- sparks at the impact point (between the fighters)
 	local contact = pos + Vector3.new(0, 0.6, 0)
 	local aRoot = attacker and attacker:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if aRoot then
@@ -512,7 +512,7 @@ function FX.ProjEnd(d)
 		return
 	end
 	if d.Cancelled then
-		-- снаряд сбили: только искры
+		-- the projectile was knocked out of the air: sparks only
 		Effects.Impact(d.Pos, WHITE, false)
 		Effects.Sound(S.Punch, d.Pos, 0.6, 1.4)
 		return
@@ -532,7 +532,7 @@ function FX.Hero(d)
 	end
 end
 
--- Свой удар героя на ЛКМ у другого игрока (взмах меча и т.п.)
+-- Another player's own LMB hit (sword swing etc.)
 function FX.M1(d)
 	local hero = Heroes[d.Hero]
 	local fn = hero and hero.FX and hero.FX.M1
@@ -541,7 +541,7 @@ function FX.M1(d)
 	end
 end
 
--- Камера-катсцена при захвате: только у того, кто схватил, и у того, кого схватили
+-- Grab cinematic camera: only for the grabber and the grabbed
 local cineToken = 0
 function FX.Cine(d)
 	local me = player.Character
@@ -573,7 +573,7 @@ function FX.Cine(d)
 		local fwd = (pb - pa) * Vector3.new(1, 0, 1)
 		fwd = if fwd.Magnitude > 0.1 then fwd.Unit else Vector3.new(0, 0, -1)
 		local right = fwd:Cross(Vector3.yAxis)
-		local dist = (d.Distance or 13) - 4 * k -- камера медленно наезжает
+		local dist = (d.Distance or 13) - 4 * k -- camera slowly pushes in
 		local pos = mid + right * side * dist + Vector3.new(0, (d.Height or 3) + 1.5 * k, 0) - fwd * 2
 		cam.CFrame = CFrame.lookAt(pos, mid + Vector3.new(0, 1.2, 0))
 	end)
@@ -637,13 +637,13 @@ FXRemote.OnClientEvent:Connect(function(name: string, data: any)
 	if fn and type(data) == "table" then
 		local ok, err = pcall(fn, data)
 		if not ok then
-			warn("Ошибка эффекта", name, err)
+			warn("Effect error", name, err)
 		end
 	end
 end)
 
 ---------------------------------------------------------------------
--- Сообщения и перезарядки от сервера
+-- Messages and cooldowns from the server
 ---------------------------------------------------------------------
 NotifyRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c: any, d: any)
 	if kind == "text" then
@@ -651,17 +651,17 @@ NotifyRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c: any
 	elseif kind == "select" then
 		local hero = Heroes[a]
 		if hero then
-			HUD.Notice(Config.Upper(hero.Name), "Герой выбран! Жми «В БОЙ!» или беги в портал  ⚔", hero.Color)
+			HUD.Notice(Config.Upper(hero.Name), "Hero equipped! Press PLAY or run into the portal  ⚔", hero.Color)
 		end
 	elseif kind == "arena" then
 		HUD.SetMode("arena")
-		HUD.Notice("В БОЙ!", "ЛКМ — удар   •   Q — рывок   •   E и R — навыки")
+		HUD.Notice("FIGHT!", "LMB = punch   •   Q = dash   •   E and R = abilities")
 		Effects.ScreenFlash(WHITE, 0.15, 0.7)
 		fovPunch(16, 0.8)
 	elseif kind == "kill" then
 		HUD.KillFeed(a, Heroes[b or ""], c, Heroes[d or ""])
 		if a and a == player.DisplayName and c ~= player.DisplayName then
-			HUD.Notice("ПОБЕДА!", "Ты одолел: " .. tostring(c), Color3.fromRGB(255, 150, 60))
+			HUD.Notice("VICTORY!", "You defeated " .. tostring(c), Color3.fromRGB(255, 150, 60))
 		end
 	end
 end)
@@ -670,13 +670,13 @@ CooldownRemote.OnClientEvent:Connect(function(action: string, duration: number, 
 	if type(action) ~= "string" or type(duration) ~= "number" then
 		return
 	end
-	-- сервер главный: если он насчитал больше — ждём, сколько он сказал
+	-- the server is the boss: if it counted a longer cooldown, wait that long
 	local serverReady = os.clock() + duration
 	if serverReady > (cd[action] or 0) + 0.3 then
 		cd[action] = serverReady
 	end
 	HUD.SyncCooldown(action, duration)
-	-- второе нажатие навыка открылось (окно > 0) или закрылось (0)
+	-- second press opened (window > 0) or closed (0)
 	if type(recastWindow) == "number" then
 		recastUntil[action] = if recastWindow > 0 then os.clock() + recastWindow else 0
 		HUD.SetRecast(action, recastWindow, recastName)

@@ -1,7 +1,7 @@
-# Studio держит этот файл, пока место открыто
+# Studio keeps this file while the place is open
 *.rbxl.lock
 *.rbxlx.lock
 
-# скриншоты и временные файлы
+# screenshots and temp files
 screenshots/
 mcp-out/

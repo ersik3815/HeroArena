@@ -1,6 +1,6 @@
--- Lobby: статуи героев на постаментах, выбор героя, портал на арену,
--- манекены для тренировки и страховка от падений.
--- Карта (лобби, арена, точки GameSpots) лежит прямо в месте, код её только читает.
+-- Lobby: hero statues on pedestals, picking a hero, the portal to the arena,
+-- training dummies and the fall safety net.
+-- The map (lobby, arena, GameSpots points) lives in the place file; this code only reads it.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,7 +19,7 @@ local spots = workspace:WaitForChild("GameSpots")
 local MARBLE = Color3.fromRGB(236, 232, 246)
 
 ---------------------------------------------------------------------
--- Помощники
+-- Helpers
 ---------------------------------------------------------------------
 local function newPart(props: { [string]: any }, parent: Instance): Part
 	local p = Instance.new("Part")
@@ -33,7 +33,7 @@ local function newPart(props: { [string]: any }, parent: Instance): Part
 	return p
 end
 
--- Цилиндр, стоящий вертикально
+-- Upright cylinder
 local function disc(cf: CFrame, diameter: number, height: number, props: { [string]: any }, parent: Instance): Part
 	props.Shape = Enum.PartType.Cylinder
 	props.Size = Vector3.new(height, diameter, diameter)
@@ -52,7 +52,7 @@ local function sortedHeroes(): { any }
 	return list
 end
 
--- Место для статуи номер i (если точек не хватает — продолжаем аллею к порталу)
+-- Spot for statue number i (if there are not enough spots, extend the row toward the portal)
 local function heroSpot(i: number): CFrame
 	local spot = spots.HeroSpots:FindFirstChild(tostring(i)) :: BasePart?
 	if spot then
@@ -65,7 +65,7 @@ local function heroSpot(i: number): CFrame
 end
 
 ---------------------------------------------------------------------
--- Аура героя на персонаже
+-- Hero aura on the character
 ---------------------------------------------------------------------
 local TEX = {
 	Fire = "rbxasset://textures/particles/fire_main.dds",
@@ -177,7 +177,7 @@ function Lobby.ApplyHero(player: Player, char: Model)
 	if not hero then
 		return
 	end
-	-- оружие и детали героя (меч, пилы, бур...) — видят все игроки
+	-- the hero's weapon and gear (sword, saws, drill...) seen by every player
 	if hero.Props then
 		local folder = Instance.new("Model")
 		folder.Name = "HeroProps"
@@ -185,7 +185,7 @@ function Lobby.ApplyHero(player: Player, char: Model)
 		task.spawn(function()
 			local ok, err = pcall(hero.Props, char, folder, Combat)
 			if not ok then
-				warn("Не получилось надеть оружие героя", hero.Name, err)
+				warn("Could not attach hero gear", hero.Name, err)
 			end
 		end)
 	end
@@ -210,9 +210,9 @@ function Lobby.ApplyHero(player: Player, char: Model)
 end
 
 ---------------------------------------------------------------------
--- Статуи героев
+-- Hero statues
 ---------------------------------------------------------------------
--- Надпись над статуей. Размер в метрах игры, поэтому вдали она уменьшается, как вывеска.
+-- Label above a statue. Sized in studs, so it shrinks with distance like a sign.
 local function billboard(parent: BasePart, base: CFrame, hero: any)
 	local point = Instance.new("Attachment")
 	point.Name = "LabelPoint"
@@ -246,16 +246,16 @@ local function billboard(parent: BasePart, base: CFrame, hero: any)
 	end
 
 	if hero.New then
-		text("New", 0, 0.14, "НОВЫЙ", Color3.fromRGB(255, 222, 60), Config.Fonts.Title, 2)
+		text("New", 0, 0.14, "NEW", Color3.fromRGB(255, 222, 60), Config.Fonts.Title, 2)
 	end
-	-- имя: белое с тёмной обводкой, снизу подкрашено цветом героя
+	-- name: white with a dark outline, tinted with the hero color at the bottom
 	local name = text("Title", 0.13, 0.42, Config.Upper(hero.Name), Color3.new(1, 1, 1), Config.Fonts.Title, 4)
 	local grad = Instance.new("UIGradient")
 	grad.Rotation = 90
 	grad.Color = ColorSequence.new(Color3.new(1, 1, 1), hero.Color:Lerp(Color3.new(1, 1, 1), 0.35))
 	grad.Parent = name
-	-- «ВЫБРАТЬ» — у игрока, который выбрал этого героя, интерфейс сам меняет надпись на «ВЫБРАН»
-	text("Select", 0.55, 0.19, "ВЫБРАТЬ", Color3.fromRGB(90, 170, 255), Config.Fonts.Title, 3)
+	-- "EQUIP": for the player who picked this hero, their HUD changes it to "EQUIPPED" locally
+	text("Select", 0.55, 0.19, "EQUIP", Color3.fromRGB(90, 170, 255), Config.Fonts.Title, 3)
 	text(
 		"Skills",
 		0.76,
@@ -273,7 +273,7 @@ local function buildStatue(hero: any, base: CFrame, parent: Instance): Proximity
 	model:SetAttribute("Statue", true)
 	model:SetAttribute("HeroId", hero.Id)
 
-	-- постамент: мрамор + светящийся ободок цвета героя
+	-- pedestal: marble + a glowing rim in the hero color
 	local ped = disc(base * CFrame.new(0, 0.55, 0), 10, 1.1, { Name = "Pedestal", Color = MARBLE, Material = Enum.Material.Marble }, model)
 	disc(base * CFrame.new(0, 1.05, 0), 10.5, 0.3, {
 		Name = "Rim",
@@ -292,7 +292,7 @@ local function buildStatue(hero: any, base: CFrame, parent: Instance): Proximity
 		CastShadow = false,
 	}, model)
 
-	-- сама статуя (сделана ИИ). Если её нет — светящийся кристалл.
+	-- the statue itself (AI-made). If it is missing, a glowing crystal instead.
 	local source = ReplicatedStorage:FindFirstChild("HeroStatues")
 	local statue = source and source:FindFirstChild(hero.Name)
 	if statue then
@@ -310,7 +310,7 @@ local function buildStatue(hero: any, base: CFrame, parent: Instance): Proximity
 		}, model)
 	end
 
-	-- свет и искры вокруг
+	-- light and sparkles around it
 	local lightPart = newPart({
 		Name = "Light",
 		Size = Vector3.new(1, 1, 1),
@@ -348,14 +348,14 @@ local function buildStatue(hero: any, base: CFrame, parent: Instance): Proximity
 
 	billboard(ped, base, hero)
 
-	-- кнопка выбора (свой красивый вид рисует клиент)
+	-- pick button (the client draws its own nice look)
 	local att = Instance.new("Attachment")
 	att.Name = "PromptPoint"
 	att.Parent = ped
 	att.WorldPosition = (base * CFrame.new(0, 3.2, -5.6)).Position
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "SelectHero"
-	prompt.ActionText = "Выбрать"
+	prompt.ActionText = "Equip"
 	prompt.ObjectText = hero.Name
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0
@@ -371,7 +371,7 @@ local function buildStatue(hero: any, base: CFrame, parent: Instance): Proximity
 end
 
 ---------------------------------------------------------------------
--- Арена: выбор точки появления (подальше от других игроков)
+-- Arena: pick a spawn point (far from other players)
 ---------------------------------------------------------------------
 local function pickArenaSpawn(): CFrame
 	local list = spots.ArenaSpawns:GetChildren()
@@ -410,7 +410,7 @@ function Lobby.SendToArena(player: Player)
 end
 
 ---------------------------------------------------------------------
--- Манекены для тренировки
+-- Training dummies
 ---------------------------------------------------------------------
 local dummyFolder: Folder
 
@@ -428,12 +428,12 @@ local function spawnDummy(home: CFrame)
 		return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
 	end)
 	if not ok or not model then
-		warn("Не получилось создать манекен:", model)
+		warn("Could not create a dummy:", model)
 		return
 	end
-	model.Name = "Манекен"
+	model.Name = "Dummy"
 	local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-	hum.DisplayName = "Манекен"
+	hum.DisplayName = "Dummy"
 	hum.MaxHealth = 150
 	hum.Health = 150
 	hum.WalkSpeed = 0
@@ -456,8 +456,8 @@ local function spawnDummy(home: CFrame)
 		spawnDummy(home)
 	end)
 
-	-- если манекен улетел — через пару секунд возвращается на место,
-	-- а если его 5 секунд не били — здоровье снова полное
+	-- if a dummy got knocked away it returns home after a couple of seconds,
+	-- and if nobody hit it for 5 seconds its health refills
 	task.spawn(function()
 		while model.Parent and hum.Health > 0 do
 			task.wait(1)
@@ -476,9 +476,9 @@ local function spawnDummy(home: CFrame)
 end
 
 ---------------------------------------------------------------------
--- Запуск
+-- Startup
 ---------------------------------------------------------------------
--- Выбрать героя (у статуи или в меню «Герои»)
+-- Pick a hero (at a statue or in the Heroes menu)
 function Lobby.PickHero(player: Player, hero: any)
 	if player:GetAttribute("InArena") then
 		return
@@ -493,7 +493,7 @@ function Lobby.PickHero(player: Player, hero: any)
 	notify:FireClient(player, "select", hero.Id)
 end
 
--- Вернуть игрока из арены в лобби (кнопка «Лобби»)
+-- Send a player from the arena back to the lobby (Lobby button)
 local lobbySpawn: BasePart
 function Lobby.SendToLobby(player: Player)
 	local char = player.Character
@@ -515,7 +515,7 @@ function Lobby.Setup(heroList: { [string]: any }, combat: any, notifyRemote: Rem
 	notify = notifyRemote
 	lobbySpawn = spots:WaitForChild("LobbySpawn") :: BasePart
 
-	-- статуи
+	-- statues
 	local statues = workspace:FindFirstChild("LobbyHeroes") or Instance.new("Folder")
 	statues.Name = "LobbyHeroes"
 	statues.Parent = workspace
@@ -526,7 +526,7 @@ function Lobby.Setup(heroList: { [string]: any }, combat: any, notifyRemote: Rem
 		end)
 	end
 
-	-- кнопки меню
+	-- menu buttons
 	local lastMenu: { [Player]: number } = {}
 	menuRemote.OnServerEvent:Connect(function(player: Player, action: any, arg: any)
 		if type(action) ~= "string" then
@@ -552,7 +552,7 @@ function Lobby.Setup(heroList: { [string]: any }, combat: any, notifyRemote: Rem
 				return
 			end
 			if not player:GetAttribute("Hero") then
-				notify:FireClient(player, "text", "Сначала выбери героя!")
+				notify:FireClient(player, "text", "Pick a hero first!")
 				return
 			end
 			Lobby.SendToArena(player)
@@ -562,7 +562,7 @@ function Lobby.Setup(heroList: { [string]: any }, combat: any, notifyRemote: Rem
 			end
 			local lastHit = hum:GetAttribute("LastAttackTime") or 0
 			if workspace:GetServerTimeNow() - lastHit < 5 then
-				notify:FireClient(player, "text", "Посреди боя уйти нельзя — подожди пару секунд")
+				notify:FireClient(player, "text", "You can't leave mid-fight. Wait a couple of seconds")
 				return
 			end
 			Lobby.SendToLobby(player)
@@ -572,7 +572,7 @@ function Lobby.Setup(heroList: { [string]: any }, combat: any, notifyRemote: Rem
 		lastMenu[p] = nil
 	end)
 
-	-- портал
+	-- portal
 	local trigger = spots:WaitForChild("PortalTrigger") :: BasePart
 	local lastTouch: { [Player]: number } = {}
 	trigger.Touched:Connect(function(hit)
@@ -587,7 +587,7 @@ function Lobby.Setup(heroList: { [string]: any }, combat: any, notifyRemote: Rem
 		end
 		lastTouch[player] = t
 		if not player:GetAttribute("Hero") then
-			notify:FireClient(player, "text", "Сначала выбери героя у статуи!")
+			notify:FireClient(player, "text", "Pick a hero at a statue first!")
 			return
 		end
 		Lobby.SendToArena(player)
@@ -596,7 +596,7 @@ function Lobby.Setup(heroList: { [string]: any }, combat: any, notifyRemote: Rem
 		lastTouch[p] = nil
 	end)
 
-	-- манекены
+	-- dummies
 	dummyFolder = workspace:FindFirstChild("Dummies") or Instance.new("Folder")
 	dummyFolder.Name = "Dummies"
 	dummyFolder.Parent = workspace
@@ -604,8 +604,8 @@ function Lobby.Setup(heroList: { [string]: any }, combat: any, notifyRemote: Rem
 		task.spawn(spawnDummy, (spot :: BasePart).CFrame)
 	end
 
-	-- страховка: упал с острова или провалился под землю — возвращаем.
-	-- За пределами арены драться можно: вокруг поля, возвращаем только совсем потерявшихся (дальше ARENA_LIMIT).
+	-- safety net: fell off the island or through the ground -> bring them back.
+	-- Fighting outside the arena is fine (fields all around); only players lost past ARENA_LIMIT get returned.
 	local ARENA_LIMIT = 1500
 	task.spawn(function()
 		while true do

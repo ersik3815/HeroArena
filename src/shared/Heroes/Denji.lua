@@ -1,28 +1,28 @@
--- ГЕРОЙ: Денджи (Человек-бензопила)
--- ЛКМ: удары пилами. E: пила на цепи (E ещё раз — летит к врагу). R: «Мясорубка» — захват.
--- Пассивка «Шнур Почиты»: удары лечат, а раз за жизнь он не умирает — дёргает шнур и встаёт.
+-- HERO: Denji (Chainsaw Man)
+-- LMB: chainsaw hit. E: chainsaw on a chain (press E again to fly to the enemy). R: Meat Grinder grab.
+-- Passive Pochita's Cord: hits heal him, and once per life he doesn't die: he pulls the cord and gets back up.
 --
--- Как устроен герой:
---   Props — пилы на руках и голове (их видят все).
---   M1 — свои удары на ЛКМ.  E / R — навыки (Run работает на сервере).
---   Recast — второе нажатие навыка.  Passive — пассивка.
---   Anims — свои анимации.  FX — как всё выглядит (работает у каждого игрока).
+-- How a hero is built:
+--   Props: saws on the arms and head (everyone sees them).
+--   M1: the look of the LMB hit.  E / R: abilities (Run runs on the server).
+--   Recast: second press of an ability.  Passive: passive.
+--   Anims: the hero's own animations.  FX: how everything looks (runs on every client).
 
 local Shared = script.Parent.Parent
 local Config = require(Shared.Config)
 local Anims = require(Shared.Anims)
 local S = Config.Sounds
-local B = require(Shared.Balance).Denji -- цифры героя (урон, перезарядки)
+local B = require(Shared.Balance).Denji -- the hero's numbers (damage, cooldowns)
 local A, T, P = Anims.A, Anims.T, Anims.P
 local Pose = Anims.Pose
 
-local COLOR = Color3.fromRGB(255, 112, 36) -- оранжевый, как Почита
+local COLOR = Color3.fromRGB(255, 112, 36) -- orange, like Pochita
 local BLOOD = Color3.fromRGB(225, 34, 46)
 local STEEL = Color3.fromRGB(198, 200, 210)
 local DARK = Color3.fromRGB(36, 36, 42)
 
 ---------------------------------------------------------------------
--- Анимации (пилы торчат из рук вдоль руки, так что рука = направление пилы)
+-- Animations (the saws stick out along the arms, so the arm direction = the saw direction)
 ---------------------------------------------------------------------
 local GUARD = P(Pose.STANCE, {
 	RightShoulder = A(60, -10, 12),
@@ -50,7 +50,7 @@ local function swing(wind, hit, duration: number?)
 end
 
 local anims = {}
--- правая пила сверху-справа вниз-налево
+-- right saw from upper right to lower left
 anims.DenjiSaw1 = swing(
 	P(Pose.STANCE, {
 		RightShoulder = A(150, -45),
@@ -69,7 +69,7 @@ anims.DenjiSaw1 = swing(
 		Neck = A(0, -24),
 	})
 )
--- левая пила, зеркально
+-- left saw, mirrored
 anims.DenjiSaw2 = swing(
 	P(Pose.STANCE, {
 		LeftShoulder = A(150, 45),
@@ -88,7 +88,7 @@ anims.DenjiSaw2 = swing(
 		Neck = A(0, 24),
 	})
 )
--- крест-накрест обеими
+-- both saws crossing in an X
 anims.DenjiSaw3 = swing(
 	P(Pose.STANCE, {
 		RightShoulder = A(145, -35),
@@ -107,7 +107,7 @@ anims.DenjiSaw3 = swing(
 		Neck = A(-10),
 	})
 )
--- добивание: обе пилы сверху вниз
+-- finisher: both saws downward
 anims.DenjiSaw4 = swing(
 	P(Pose.STANCE, {
 		RightShoulder = A(178, -8),
@@ -129,7 +129,7 @@ anims.DenjiSaw4 = swing(
 	}),
 	0.46
 )
--- бросок пилы на цепи
+-- throwing the saw on a chain
 anims.DenjiChainThrow = {
 	Duration = 0.45,
 	FadeIn = 0.04,
@@ -142,7 +142,7 @@ anims.DenjiChainThrow = {
 		{ 0.45, GUARD, "InOut" },
 	},
 }
--- полёт по цепи / рывок вперёд пилами
+-- flying along the chain / dashing forward with the saws
 anims.DenjiChainDash = {
 	Duration = 0.4,
 	FadeIn = 0.05,
@@ -174,13 +174,13 @@ anims.DenjiChainDash = {
 		{ 0.4, GUARD, "InOut" },
 	},
 }
--- подкидывает пилой снизу
+-- uppercut with the saw from below
 anims.DenjiUpper = swing(
 	P(Pose.CROUCH, { RightShoulder = A(-35, -10), RightElbow = A(20), Waist = A(-12, -20) }),
 	P(Pose.STANCE, { RightShoulder = A(172, 5), RightElbow = A(5), Waist = A(12, 15), Neck = A(20), Root = T(0, 0.35, -0.3) }),
 	0.42
 )
--- рёв мотора перед ультой
+-- engine roar before the ultimate
 local REV = P(Pose.STANCE, {
 	RightShoulder = A(160, -10, 25),
 	LeftShoulder = A(160, 10, -25),
@@ -203,7 +203,7 @@ anims.DenjiRev = {
 		{ 0.6, GUARD, "InOut" },
 	},
 }
--- волчок из пил (если ульта промахнулась)
+-- spinning saws (if the ultimate missed)
 local SPIN_ARMS = { RightShoulder = A(0, 0, 95), LeftShoulder = A(0, 0, -95), RightElbow = A(0), LeftElbow = A(0) }
 anims.DenjiSpin = {
 	Duration = 0.5,
@@ -217,7 +217,7 @@ anims.DenjiSpin = {
 		{ 0.5, GUARD, "InOut" },
 	},
 }
--- дёргает шнур на груди и встаёт
+-- pulls the cord on his chest and gets up
 anims.DenjiCord = {
 	Duration = 1.0,
 	FadeIn = 0.05,
@@ -233,14 +233,14 @@ anims.DenjiCord = {
 }
 
 ---------------------------------------------------------------------
--- Пила на детали (руке или голове). Ось пилы — Y детали, дальний конец — с минуса.
+-- A saw on a part (hand or head). The saw axis is the part's Y; the far end is on the minus side.
 ---------------------------------------------------------------------
 local function saw(C: any, folder: Instance, to: BasePart, offset: CFrame, length: number)
-	-- блестящее полотно
+	-- shiny blade
 	local bar = C.MakePart({ Name = "SawBar", Size = Vector3.new(0.18, length, 0.66), Color = STEEL, Material = Enum.Material.Metal, Reflectance = 0.15 })
 	C.Weld(bar, to, offset)
 	bar.Parent = folder
-	-- цепь по краям и зубья
+	-- chain on the edges and teeth
 	for _, z in { -0.36, 0.36 } do
 		local edge = C.MakePart({ Name = "SawChain", Size = Vector3.new(0.2, length + 0.06, 0.08), Color = DARK, Material = Enum.Material.Metal })
 		C.Weld(edge, to, offset * CFrame.new(0, 0, z))
@@ -254,7 +254,7 @@ local function saw(C: any, folder: Instance, to: BasePart, offset: CFrame, lengt
 				Color = DARK,
 				Material = Enum.Material.Metal,
 			})
-			-- клинышек торчит наружу от края
+			-- a small wedge sticking out of the edge
 			local outward = if z > 0 then CFrame.new(0, 0, 0.12) else CFrame.new(0, 0, -0.12) * CFrame.Angles(0, math.pi, 0)
 			C.Weld(tooth, to, offset * CFrame.new(0, y, z) * outward)
 			tooth.Parent = folder
@@ -272,7 +272,7 @@ local function saw(C: any, folder: Instance, to: BasePart, offset: CFrame, lengt
 end
 
 ---------------------------------------------------------------------
--- Цепь между рукой Денджи и целью (рисуется каждый кадр)
+-- Chain between Denji's hand and the target (redrawn every frame)
 ---------------------------------------------------------------------
 local function chainLine(fx: any, from: BasePart, toPos: () -> Vector3?, duration: number)
 	local links = {}
@@ -318,16 +318,16 @@ end
 ---------------------------------------------------------------------
 return {
 	Id = "Denji",
-	Name = "Денджи",
+	Name = "Denji",
 	Order = 1,
 	New = true,
 	Color = COLOR,
 	Color2 = BLOOD,
 	Aura = "Spark",
-	Description = "Человек-бензопила: пилит без остановки, лечится от ударов и не умирает с первого раза.",
+	Description = "Chainsaw Man: saws nonstop, heals from his hits and doesn't die on the first try.",
 	Anims = anims,
 
-	-- пилы из рук и изо лба, шнур стартера на груди
+	-- saws from the arms and the forehead, the starter cord on the chest
 	Props = function(char: Model, folder: Instance, C: any)
 		local rh = char:WaitForChild("RightHand", 5) :: BasePart?
 		local lh = char:WaitForChild("LeftHand", 5) :: BasePart?
@@ -342,7 +342,7 @@ return {
 			end
 		end
 		if head then
-			-- пила растёт изо лба вперёд-вверх (угол 50°), лицо остаётся видно
+			-- the saw grows from the forehead forward and up (50 degrees) so the face stays visible
 			saw(C, folder, head, CFrame.new(0, 1.05, -1.05) * CFrame.Angles(math.rad(140), 0, 0), 1.7)
 		end
 		if torso then
@@ -355,16 +355,16 @@ return {
 		end
 	end,
 
-	-- ЛКМ: удар крест-накрест обеими пилами (урон и перезарядка — в Balance.lua)
+	-- LMB: both saws crossing in an X (damage and cooldown are in Balance.lua)
 	M1 = {
-		Name = "Пилы",
+		Name = "Saws",
 		Anim = "DenjiSaw3",
 		Color = COLOR,
 	},
 
 	Passive = {
-		Name = "Шнур Почиты",
-		Description = "Удары лечат. Раз за жизнь после смертельного удара дёргает шнур и встаёт",
+		Name = "Pochita's Cord",
+		Description = "Hits heal. Once per life, after a lethal hit he pulls the cord and gets back up",
 		Lifesteal = B.Passive.Lifesteal,
 		OnLethal = function(char: Model, hum: Humanoid, C: any): boolean
 			if char:GetAttribute("CordUsed") then
@@ -383,18 +383,18 @@ return {
 					hum.Health = math.max(hum.Health, hum.MaxHealth * B.Passive.ReviveHealth)
 				end
 			end)
-			C.SetForm(char, "Бешеный мотор", 6, { Damage = 1.2, Speed = 22, M1Speed = 1.25 })
+			C.SetForm(char, "Engine Rage", 6, { Damage = 1.2, Speed = 22, M1Speed = 1.25 })
 			return true
 		end,
 	},
 
 	E = {
-		Name = "Цепь",
+		Name = "Chain",
 		Icon = "⛓",
 		Cooldown = B.E.Cooldown,
 		Anim = "DenjiChainThrow",
 		Lock = 0.35,
-		Description = "Пила на цепи притягивает врага. E ещё раз — летишь к нему",
+		Description = "A saw on a chain pulls the enemy in. Press E again to fly to them",
 		Run = function(ctx)
 			local C = ctx.Combat
 			task.wait(0.12)
@@ -417,7 +417,7 @@ return {
 					if not vRoot or not ctx.Root.Parent then
 						return
 					end
-					-- тянем к себе: долетает за ~0.25 с и останавливается перед Денджи
+					-- pull them in: they arrive in ~0.25 s and stop in front of Denji
 					C.HeroFX(ctx, "ChainPull", { Char = ctx.Character, Target = vChar, Time = 0.3 })
 					local toMe = ctx.Root.Position - vRoot.Position
 					local speed = math.clamp((toMe.Magnitude - 4) / 0.25, 20, 170)
@@ -426,7 +426,7 @@ return {
 					if not ctx.CanContinue() or hum.Health <= 0 then
 						return
 					end
-					-- и подкидывает пилой
+					-- and launch them with the saw
 					C.PlayAnim(ctx.Character, "DenjiUpper")
 					task.wait(0.12)
 					C.HeroFX(ctx, "SawSparks", { Pos = vRoot.Position })
@@ -443,7 +443,7 @@ return {
 			})
 		end,
 		Recast = {
-			Name = "По цепи!",
+			Name = "Ride the Chain!",
 			Manual = true,
 			Window = 2.5,
 			Lock = 0.45,
@@ -458,7 +458,7 @@ return {
 				end
 				C.HeroFX(ctx, "ChainPull", { Char = ctx.Character, Target = vChar, Time = 0.3 })
 				C.HeroFX(ctx, "Rev", { Char = ctx.Character, Quiet = true })
-				-- летит по цепи прямо к врагу и тормозит рядом с ним
+				-- fly along the chain straight at the enemy and brake next to them
 				C.Dash(ctx, { Target = vRoot, Speed = 120, Time = 0.45, Stop = 4 })
 				if not ctx.CanContinue() or hum.Health <= 0 then
 					return
@@ -468,7 +468,7 @@ return {
 				C.HeroFX(ctx, "SawSparks", { Pos = vRoot.Position })
 				local away = (vRoot.Position - ctx.Root.Position) * Vector3.new(1, 0, 1)
 				away = if away.Magnitude > 0.1 then away.Unit else ctx.Aim
-				-- впечатывает в землю
+				-- slam them into the ground
 				C.Damage(ctx.Player, hum, B.E.Recast, {
 					Knockback = away * 40 + Vector3.new(0, -70, 0),
 					KnockTime = 0.22,
@@ -482,13 +482,13 @@ return {
 	},
 
 	R = {
-		Name = "Мясорубка",
+		Name = "Meat Grinder",
 		Icon = "🪚",
 		Cooldown = B.R.Cooldown,
 		Anim = "DenjiRev",
 		Lock = 0.7,
 		Ultimate = true,
-		Description = "Рывок с пилами: кого поймал — распиливает",
+		Description = "Dash with the saws: whoever he catches gets sawed",
 		Run = function(ctx)
 			local C = ctx.Combat
 			C.HeroFX(ctx, "Rev", { Char = ctx.Character })
@@ -497,7 +497,7 @@ return {
 			if not ctx.CanContinue() then
 				return
 			end
-			-- рывок вперёд с пилами: тормозит, как только враг прямо перед ним
+			-- dash forward with the saws: brakes as soon as an enemy is right in front
 			C.PlayAnim(ctx.Character, "DenjiChainDash")
 			local target = C.Dash(ctx, { Speed = 90, Time = 0.24, Reach = 5.5 })
 			if not ctx.CanContinue() then
@@ -506,7 +506,7 @@ return {
 			target = target or ctx.TargetInFront(7, 10)
 			local g = target and ctx.Grab(target, 2.2, nil, { Distance = 12, Height = 2.5 })
 			if not target or not g then
-				-- промах: волчок из пил вокруг себя
+				-- missed: spin with the saws
 				C.PlayAnim(ctx.Character, "DenjiSpin")
 				C.HeroFX(ctx, "Spin", { Char = ctx.Character })
 				for _, hum in C.HitRadius(ctx.Root.Position, 10, ctx.Character) do
@@ -543,16 +543,16 @@ return {
 		end,
 	},
 
-	-- Визуал (у каждого игрока)
+	-- Visuals (on every client)
 	FX = {
-		-- взмах пил на ЛКМ
+		-- saw swing on LMB
 		M1 = function(fx, d)
 			local char = d.Char :: Model?
 			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if not root then
 				return
 			end
-			local i = 3 -- один удар крест-накрест
+			local i = 3 -- one X-shaped hit
 			fx.Sound(if i == 4 then S.SawDouble elseif i % 2 == 0 then S.SawSwing2 else S.SawSwing, root, 0.55, 0.95 + math.random() * 0.1)
 			local base = root.CFrame * CFrame.new(0, 0.4, -1.2)
 			if i == 1 then
@@ -573,7 +573,7 @@ return {
 			end
 		end,
 
-		-- летящая пила на цепи
+		-- flying saw on a chain
 		ChainProj = function(fx, d)
 			fx.Sound(S.SawSwing2, d.Origin, 0.7, 1.1)
 			local head = fx.Part({
@@ -597,7 +597,7 @@ return {
 			fx.Sound(S.SawHit, d.Pos, 0.6)
 		end,
 
-		-- цепь натянута между Денджи и целью
+		-- the chain stretched between Denji and the target
 		ChainPull = function(fx, d)
 			local char = d.Char :: Model?
 			local target = d.Target :: Model?
@@ -612,7 +612,7 @@ return {
 			end, d.Time or 0.3)
 		end,
 
-		-- искры и брызги от пилы по врагу
+		-- sparks and spray from the saw hitting the enemy
 		SawSparks = function(fx, d)
 			local pos = d.Pos :: Vector3
 			sparks(fx, pos, if d.Small then 10 else 24)
@@ -624,7 +624,7 @@ return {
 			end
 		end,
 
-		-- рёв мотора
+		-- engine roar
 		Rev = function(fx, d)
 			local char = d.Char :: Model?
 			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -645,7 +645,7 @@ return {
 			end
 		end,
 
-		-- пилит пойманного врага: гул мотора
+		-- sawing the grabbed enemy: engine hum
 		Grind = function(fx, d)
 			local char = d.Char :: Model?
 			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -654,7 +654,7 @@ return {
 			end
 		end,
 
-		-- волчок из пил
+		-- spinning saws
 		Spin = function(fx, d)
 			local char = d.Char :: Model?
 			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -669,7 +669,7 @@ return {
 			fx.Shake(0.5, 0.3, root.Position)
 		end,
 
-		-- «второй шанс»: дёрнул шнур
+		-- second chance: pulled the cord
 		Cord = function(fx, d)
 			local char = d.Char :: Model?
 			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?

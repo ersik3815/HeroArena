@@ -1,11 +1,11 @@
--- HUD: весь интерфейс игры.
--- Лобби: заголовок, карточка выбранного героя с 3D-статуей, «Выбран: …» и кнопка «В БОЙ!».
--- Арена: внизу слева здоровье и ромбы способностей M1 / Q / E / R, счётчик комбо.
--- Везде: плитки меню (Герои / Лобби / Настройки), пинг, лента убийств, крупные надписи,
--- баннер ульты, экран смерти, кнопка выбора у статуй.
--- Полоски здоровья над головами — обычные, от Roblox.
+-- HUD: the whole game interface.
+-- Lobby: title, card of the picked hero with its 3D statue, "Equipped: ..." and the PLAY button.
+-- Arena: bottom-left health and the M1 / Q / E / R ability diamonds, combo counter.
+-- Everywhere: menu tiles (Heroes / Lobby / Settings), ping, kill feed, big notices,
+-- ultimate banner, death screen, the pick button at statues.
+-- Overhead health bars are the default Roblox ones.
 --
--- Всё нарисовано для экрана высотой 1080 и масштабируется под любой экран.
+-- Everything is designed for a 1080-pixel-tall screen and scaled to any screen.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -39,7 +39,7 @@ local CK = ColorSequenceKeypoint.new
 
 
 ---------------------------------------------------------------------
--- Помощники
+-- Helpers
 ---------------------------------------------------------------------
 local function new(class: string, props: { [string]: any }?, children: { Instance }?): any
 	local inst = Instance.new(class)
@@ -84,7 +84,7 @@ local function corner(r: number?): UICorner
 	return new("UICorner", { CornerRadius = if r then UDim.new(0, r) else UDim.new(1, 0) })
 end
 
--- обводка текста
+-- text outline
 local function stroke(color: Color3, thickness: number, transparency: number?): UIStroke
 	return new("UIStroke", {
 		Color = color,
@@ -94,7 +94,7 @@ local function stroke(color: Color3, thickness: number, transparency: number?): 
 	})
 end
 
--- обводка рамки
+-- frame outline
 local function border(color: Color3, thickness: number, transparency: number?): UIStroke
 	local s = stroke(color, thickness, transparency)
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
@@ -121,7 +121,7 @@ local function tween(inst: Instance, time: number, props: { [string]: any }, sty
 	return t
 end
 
--- "подпрыгивание" элемента
+-- pop (bounce) an element
 local function pop(scale: UIScale, from: number?, time: number?)
 	scale.Scale = from or 1.2
 	tween(scale, time or 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
@@ -131,7 +131,7 @@ local function esc(s: string): string
 	return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
 end
 
--- плашка с клавишей
+-- key badge
 local function keyBadge(key: string, color: Color3, size: number): Frame
 	local chars = utf8.len(key) or #key
 	local w = if chars > 1 then size + (chars - 1) * size * 0.42 else size
@@ -150,7 +150,7 @@ local function keyBadge(key: string, color: Color3, size: number): Frame
 end
 
 ---------------------------------------------------------------------
--- Основа: экран и масштаб
+-- Base: screen and scale
 ---------------------------------------------------------------------
 local gui = new("ScreenGui", {
 	Name = "HUD",
@@ -196,7 +196,7 @@ lobbyLayer.Visible = false
 arenaLayer.Visible = false
 
 ---------------------------------------------------------------------
--- ЛОББИ: заголовок
+-- LOBBY: title
 ---------------------------------------------------------------------
 local titleBox = new("Frame", {
 	Name = "Title",
@@ -213,7 +213,7 @@ label({
 	Size = UDim2.new(1, 0, 0, 104),
 	FontFace = F.Title,
 	TextSize = 92,
-	Text = "АРЕНА ГЕРОЕВ",
+	Text = "HERO ARENA",
 	TextColor3 = INK,
 	TextTransparency = 0.3,
 	Parent = titleBox,
@@ -223,7 +223,7 @@ label({
 	Size = UDim2.new(1, 0, 0, 104),
 	FontFace = F.Title,
 	TextSize = 92,
-	Text = "АРЕНА ГЕРОЕВ",
+	Text = "HERO ARENA",
 	Parent = titleBox,
 }, {
 	gradient(Color3.fromRGB(255, 246, 175), FLAME, PINK),
@@ -245,13 +245,13 @@ local titlePill = new("Frame", {
 		Size = UDim2.fromScale(0, 1),
 		AutomaticSize = Enum.AutomaticSize.X,
 		TextSize = 22,
-		Text = "ВЫБЕРИ ГЕРОЯ   •   ВОЙДИ В ПОРТАЛ   •   ПОБЕДИ ДРУГА",
+		Text = "PICK A HERO   •   ENTER THE PORTAL   •   BEAT YOUR FRIEND",
 		TextColor3 = Color3.fromRGB(255, 236, 200),
 	}),
 })
 
 ---------------------------------------------------------------------
--- Кнопки меню отправляют запрос на сервер
+-- Menu buttons send a request to the server
 ---------------------------------------------------------------------
 local function menu(action: string, arg: any?)
 	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
@@ -261,7 +261,7 @@ local function menu(action: string, arg: any?)
 	end
 end
 
--- кнопка с наведением и нажатием
+-- button with hover and click
 local function hoverButton(b: GuiButton, sc: UIScale, onClick: () -> ())
 	b.MouseEnter:Connect(function()
 		tween(sc, 0.12, { Scale = 1.07 })
@@ -276,7 +276,7 @@ local function hoverButton(b: GuiButton, sc: UIScale, onClick: () -> ())
 end
 
 ---------------------------------------------------------------------
--- ЛОББИ: внизу по центру — выбранный герой и кнопка «В БОЙ!»
+-- LOBBY: bottom center, the equipped hero and the PLAY button
 ---------------------------------------------------------------------
 local playArea = new("Frame", {
 	Name = "Play",
@@ -305,7 +305,7 @@ local hint = new("Frame", {
 })
 local hintScale = new("UIScale", { Parent = hint })
 
--- строка над кнопкой: текст (можно с цветом через <font>) и клавиши
+-- line above the button: text (colors via <font> work) and key badges
 local function setHint(parts: { any })
 	for _, c in hint:GetChildren() do
 		if c:IsA("GuiObject") then
@@ -332,7 +332,7 @@ local function setHint(parts: { any })
 	end
 	pop(hintScale, 1.12)
 end
-setHint({ "Подойди к статуе и нажми", { Key = "E" } })
+setHint({ "Walk up to a statue and press", { Key = "E" } })
 
 local PLAY_GREEN = ColorSequence.new(Color3.fromRGB(86, 232, 128), Color3.fromRGB(18, 138, 66))
 local PLAY_BLUE = ColorSequence.new(Color3.fromRGB(110, 190, 255), Color3.fromRGB(30, 92, 210))
@@ -360,10 +360,10 @@ local playText = label({
 	Size = UDim2.new(1, -20, 1, 0),
 	FontFace = F.Title,
 	TextSize = 44,
-	Text = "ВЫБРАТЬ ГЕРОЯ",
+	Text = "PICK A HERO",
 	Parent = playBtn,
 }, { stroke(INK, 4) })
--- ромбик-искра слева от кнопки
+-- sparkle diamond on the left of the button
 local playGem = new("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(0, -2, 0.5, 0),
@@ -386,7 +386,7 @@ label({
 	Parent = playBtn,
 })
 
-local heroPanel: Frame -- создаётся ниже
+local heroPanel: Frame -- created below
 local showPanel: (Frame) -> ()
 
 hoverButton(playBtn, playScale, function()
@@ -398,7 +398,7 @@ hoverButton(playBtn, playScale, function()
 end)
 
 ---------------------------------------------------------------------
--- ЛОББИ: карточка выбранного героя
+-- LOBBY: card of the picked hero
 ---------------------------------------------------------------------
 local cardHolder = new("Frame", {
 	Name = "HeroCard",
@@ -425,7 +425,7 @@ new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex 
 local previewBg = new("Frame", { Size = UDim2.new(1, 0, 0, 300), BackgroundColor3 = FLAME, Parent = card }, {
 	new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ KP(0, 0.3), KP(1, 1) }) }),
 })
--- лучи за статуей (как в аниме)
+-- rays behind the statue (anime style)
 local rays = new("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.new(0.5, 0, 0, 150),
@@ -463,7 +463,7 @@ label({
 	Size = UDim2.fromOffset(332, 22),
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextSize = 18,
-	Text = "ТВОЙ ГЕРОЙ",
+	Text = "YOUR HERO",
 	TextColor3 = GOLD,
 	Parent = card,
 })
@@ -546,13 +546,13 @@ local function setPreview(hero: any)
 	end
 	local center = cf.Position
 	local dist = (size.Y * 0.5 + 0.7) / math.tan(math.rad(vpCam.FieldOfView) / 2)
-	-- лицо статуи смотрит в -Z, ставим камеру перед ним
+	-- the statue faces -Z, so the camera goes in front of it
 	vpCam.CFrame = CFrame.lookAt(center + Vector3.new(0, size.Y * 0.05, -dist), center)
 	previewModel = m
 end
 
 ---------------------------------------------------------------------
--- АРЕНА: внизу слева — здоровье и способности
+-- ARENA: bottom left, health and abilities
 ---------------------------------------------------------------------
 local STACK_POS = UDim2.new(0, 36, 1, -150)
 local stack = new("Frame", {
@@ -564,7 +564,7 @@ local stack = new("Frame", {
 	Parent = arenaLayer,
 })
 
--- полоска здоровья с сердцем в ромбе
+-- health bar with a heart in a diamond
 local HP_SEQ = ColorSequence.new(Color3.fromRGB(255, 96, 104), Color3.fromRGB(196, 18, 44))
 local HP_LOW_SEQ = ColorSequence.new(Color3.fromRGB(255, 160, 90), Color3.fromRGB(220, 60, 20))
 local hpBar = new("Frame", {
@@ -615,7 +615,7 @@ label({
 	Parent = stack,
 }, { stroke(INK, 2.5) })
 
--- «Способности:» и имя героя
+-- "Abilities:" and the hero name
 local abilLabel = label({
 	Position = UDim2.fromOffset(4, 56),
 	Size = UDim2.fromOffset(540, 38),
@@ -623,11 +623,11 @@ local abilLabel = label({
 	FontFace = F.Title,
 	TextSize = 30,
 	RichText = true,
-	Text = "Способности:",
+	Text = "Abilities:",
 	Parent = stack,
 }, { stroke(INK, 3) })
 
--- ромбы M1 / Q / E / R с названиями
+-- M1 / Q / E / R diamonds with names
 local abilRow = new("Frame", {
 	Position = UDim2.fromOffset(0, 96),
 	Size = UDim2.fromOffset(560, 168),
@@ -671,7 +671,7 @@ local function makeSlot(key: string, keyText: string, order: number, ult: boolea
 		BackgroundTransparency = 1,
 		Parent = abilRow,
 	})
-	-- рамка без поворота: в ней ромб и буква, её же «подпрыгиваем» при нажатии
+	-- unrotated frame holding the diamond and the letter; this is what pops on press
 	local box = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(66, 64),
@@ -680,7 +680,7 @@ local function makeSlot(key: string, keyText: string, order: number, ult: boolea
 		Parent = holder,
 	})
 	local scale = new("UIScale", { Parent = box })
-	-- золотое свечение: навык можно нажать ещё раз
+	-- gold glow: the ability can be pressed again
 	local glow = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -700,7 +700,7 @@ local function makeSlot(key: string, keyText: string, order: number, ult: boolea
 		Parent = box,
 	}, { corner(10) })
 	local fill = new("UIGradient", { Rotation = 45, Color = DARK_SEQ, Parent = diamond })
-	-- блик сверху
+	-- shine on top
 	new("Frame", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = WHITE,
@@ -710,7 +710,7 @@ local function makeSlot(key: string, keyText: string, order: number, ult: boolea
 		corner(10),
 		new("UIGradient", { Rotation = 45, Transparency = NumberSequence.new({ KP(0, 0.2), KP(0.45, 1), KP(1, 1) }) }),
 	})
-	-- тень перезарядки: тает сверху вниз
+	-- cooldown shade: melts from top to bottom
 	local shade = new("Frame", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Color3.new(0, 0, 0),
@@ -793,12 +793,12 @@ local function styleSlot(key: string, name: string, color: Color3?)
 		s.borderGrad.Color = ColorSequence.new({ CK(0, c), CK(0.5, WHITE), CK(1, c) })
 	end
 end
-styleSlot("M1", "Удар")
-styleSlot("Q", "Рывок")
+styleSlot("M1", "Punch")
+styleSlot("Q", "Dash")
 styleSlot("E", "—")
 styleSlot("R", "—")
 
--- сколько тени осталось: сверху уже светло (прошло p), снизу ещё темно
+-- how much shade is left: the top is clear (p passed), the bottom is still dark
 local function shadeSeq(p: number): NumberSequence
 	if p <= 0.002 then
 		return NumberSequence.new(0)
@@ -809,7 +809,7 @@ local function shadeSeq(p: number): NumberSequence
 end
 
 ---------------------------------------------------------------------
--- АРЕНА: превращение (таймер) и шкала героя — над полоской здоровья
+-- ARENA: transformation timer and hero meter, above the health bar
 ---------------------------------------------------------------------
 local formPill = new("Frame", {
 	Name = "Form",
@@ -861,7 +861,7 @@ local meterFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 
 local meterGrad = new("UIGradient", { Rotation = 90, Parent = meterFill })
 
 ---------------------------------------------------------------------
--- Плитки меню внизу слева (Герои / Лобби / Настройки)
+-- Menu tiles at the bottom left (Heroes / Lobby / Settings)
 ---------------------------------------------------------------------
 local tiles = new("Frame", {
 	Name = "Menu",
@@ -926,7 +926,7 @@ local function tile(id: string, title: string, icon: string, color: Color3, orde
 end
 
 ---------------------------------------------------------------------
--- Окна: «Герои» и «Настройки»
+-- Windows: Heroes and Settings
 ---------------------------------------------------------------------
 local openPanel: Frame? = nil
 local panelScales: { [Frame]: UIScale } = {}
@@ -996,9 +996,9 @@ local function makePanel(id: string, title: string, w: number, h: number): (Fram
 	return p, content
 end
 
--- окно героев: круглые медальоны с 3D-статуей
+-- heroes window: round medallions with the 3D statue
 local heroContent: Frame
-heroPanel, heroContent = makePanel("HeroesPanel", "Герои", 900, 650)
+heroPanel, heroContent = makePanel("HeroesPanel", "Heroes", 900, 650)
 local heroGrid = new("ScrollingFrame", {
 	Size = UDim2.fromScale(1, 1),
 	BackgroundTransparency = 1,
@@ -1021,7 +1021,7 @@ local heroCards: { [string]: { text: TextLabel, grad: UIGradient } } = {}
 local SELECT_BLUE = ColorSequence.new(Color3.fromRGB(110, 190, 255), Color3.fromRGB(30, 92, 210))
 local SELECT_GREEN = ColorSequence.new(Color3.fromRGB(110, 240, 140), Color3.fromRGB(20, 150, 70))
 
--- кладём статую героя в ViewportFrame (bust = только верх, для медальонов)
+-- put the hero statue into a ViewportFrame (bust = upper body only, for medallions)
 local function statueInto(vp: ViewportFrame, cam: Camera, hero: any, bust: boolean): PVInstance?
 	local src = ReplicatedStorage:FindFirstChild("HeroStatues")
 	local statue = src and src:FindFirstChild(hero.Name)
@@ -1040,7 +1040,7 @@ local function statueInto(vp: ViewportFrame, cam: Camera, hero: any, bust: boole
 	local center = cf.Position
 	local half = math.tan(math.rad(cam.FieldOfView) / 2)
 	if bust then
-		-- верхние ~45% фигуры: голова и плечи
+		-- upper ~45% of the figure: head and shoulders
 		local focus = center + Vector3.new(0, size.Y * 0.28, 0)
 		local dist = (size.Y * 0.27) / half
 		cam.CFrame = CFrame.lookAt(focus + Vector3.new(0, size.Y * 0.03, -dist), focus)
@@ -1100,7 +1100,7 @@ local function buildHeroCards()
 				Size = UDim2.fromOffset(120, 26),
 				FontFace = F.Title,
 				TextSize = 22,
-				Text = "НОВЫЙ",
+				Text = "NEW",
 				TextColor3 = Color3.fromRGB(255, 222, 60),
 				Parent = cardF,
 			}, { stroke(INK, 2.5) })
@@ -1123,7 +1123,7 @@ local function buildHeroCards()
 			Parent = cardF,
 		}, { corner(10), border(INK, 3) })
 		local grad = new("UIGradient", { Rotation = 90, Color = SELECT_BLUE, Parent = btn })
-		local bt = label({ Size = UDim2.fromScale(1, 1), FontFace = F.Title, TextSize = 24, Text = "ВЫБРАТЬ", Parent = btn }, { stroke(INK, 2.5) })
+		local bt = label({ Size = UDim2.fromScale(1, 1), FontFace = F.Title, TextSize = 24, Text = "EQUIP", Parent = btn }, { stroke(INK, 2.5) })
 		hoverButton(btn, new("UIScale", { Parent = btn }), function()
 			menu("pick", hero.Id)
 			hidePanel(heroPanel)
@@ -1135,13 +1135,13 @@ end
 local function refreshHeroCards()
 	for id, c in heroCards do
 		local mine = currentHero ~= nil and currentHero.Id == id
-		c.text.Text = if mine then "ВЫБРАН ✓" else "ВЫБРАТЬ"
+		c.text.Text = if mine then "EQUIPPED ✓" else "EQUIP"
 		c.grad.Color = if mine then SELECT_GREEN else SELECT_BLUE
 	end
 end
 
--- окно настроек
-local settingsPanel, settingsContent = makePanel("SettingsPanel", "Настройки", 620, 380)
+-- settings window
+local settingsPanel, settingsContent = makePanel("SettingsPanel", "Settings", 620, 380)
 new("UIListLayout", { Padding = UDim.new(0, 12), SortOrder = Enum.SortOrder.LayoutOrder, Parent = settingsContent })
 local OFF_SEQ = ColorSequence.new(Color3.fromRGB(150, 150, 165), Color3.fromRGB(80, 80, 96))
 local function toggleRow(order: number, text: string, key: string)
@@ -1175,7 +1175,7 @@ local function toggleRow(order: number, text: string, key: string)
 	local function refresh()
 		local on = Settings[key]
 		g.Color = if on then SELECT_GREEN else OFF_SEQ
-		t.Text = if on then "ВКЛ" else "ВЫКЛ"
+		t.Text = if on then "ON" else "OFF"
 	end
 	hoverButton(sw, new("UIScale", { Parent = sw }), function()
 		Settings[key] = not Settings[key]
@@ -1183,24 +1183,24 @@ local function toggleRow(order: number, text: string, key: string)
 	end)
 	refresh()
 end
-toggleRow(1, "Тряска экрана", "Shake")
-toggleRow(2, "Цифры урона", "DamageNumbers")
-toggleRow(3, "Вспышки при ударах", "Flashes")
+toggleRow(1, "Screen shake", "Shake")
+toggleRow(2, "Damage numbers", "DamageNumbers")
+toggleRow(3, "Hit flashes", "Flashes")
 
-local heroesTile = tile("Heroes", "Герои", "🦸", Color3.fromRGB(240, 170, 40), 1, function()
+local heroesTile = tile("Heroes", "Heroes", "🦸", Color3.fromRGB(240, 170, 40), 1, function()
 	togglePanel(heroPanel)
 end)
-local lobbyTile = tile("Lobby", "Лобби", "🏠", Color3.fromRGB(225, 70, 70), 1, function()
+local lobbyTile = tile("Lobby", "Lobby", "🏠", Color3.fromRGB(225, 70, 70), 1, function()
 	menu("lobby")
 end)
-tile("Settings", "Настройки", "⚙️", Color3.fromRGB(140, 80, 230), 2, function()
+tile("Settings", "Settings", "⚙️", Color3.fromRGB(140, 80, 230), 2, function()
 	togglePanel(settingsPanel)
 end)
 heroesTile.Visible = false
 lobbyTile.Visible = false
 
 ---------------------------------------------------------------------
--- Пинг сверху, рядом с кнопками Roblox
+-- Ping at the top, next to the Roblox buttons
 ---------------------------------------------------------------------
 local pingPill = new("Frame", {
 	Name = "Ping",
@@ -1217,7 +1217,7 @@ local pingText = label({
 	FontFace = F.Label,
 	TextSize = 24,
 	RichText = true,
-	Text = "📶  — мс",
+	Text = "📶  — ms",
 	Parent = pingPill,
 })
 local function placePing()
@@ -1237,13 +1237,13 @@ task.spawn(function()
 	while true do
 		local ms = math.floor(player:GetNetworkPing() * 1000 + 0.5)
 		local color = if ms < 90 then "#7CFF9B" elseif ms < 180 then "#FFE27A" else "#FF7A7A"
-		pingText.Text = string.format('📶  <font color="%s">%d мс</font>', color, ms)
+		pingText.Text = string.format('📶  <font color="%s">%d ms</font>', color, ms)
 		task.wait(1)
 	end
 end)
 
 ---------------------------------------------------------------------
--- АРЕНА: счётчик комбо
+-- ARENA: combo counter
 ---------------------------------------------------------------------
 local comboHolder = new("Frame", {
 	Name = "Combo",
@@ -1272,14 +1272,14 @@ label({
 	FontFace = F.Title,
 	TextSize = 36,
 	Rotation = -6,
-	Text = "КОМБО!",
+	Text = "COMBO!",
 	Parent = comboHolder,
 }, { gradient(GOLD, FLAME), stroke(INK, 3.5) })
 
 local comboCount, comboLast = 0, 0
 
 ---------------------------------------------------------------------
--- Поверх всего: красные края экрана при уроне
+-- On top of everything: red screen edges when hurt
 ---------------------------------------------------------------------
 local edges: { Frame } = {}
 local function edge(size: UDim2, pos: UDim2, anchor: Vector2, rotation: number)
@@ -1306,7 +1306,7 @@ local vignetteFlash = 0
 local lowHp = false
 
 ---------------------------------------------------------------------
--- Поверх всего: лента убийств
+-- On top of everything: kill feed
 ---------------------------------------------------------------------
 local feed = new("Frame", {
 	Name = "KillFeed",
@@ -1325,7 +1325,7 @@ local feed = new("Frame", {
 local feedOrder = 0
 
 ---------------------------------------------------------------------
--- Поверх всего: крупная надпись по центру
+-- On top of everything: big notice in the center
 ---------------------------------------------------------------------
 local notice = new("Frame", {
 	Name = "Notice",
@@ -1347,7 +1347,7 @@ noticeSubStroke.Parent = noticeSub
 local noticeToken = 0
 
 ---------------------------------------------------------------------
--- Поверх всего: баннер ульты
+-- On top of everything: ultimate banner
 ---------------------------------------------------------------------
 local cutDim = new("Frame", {
 	Size = UDim2.fromScale(1, 1),
@@ -1357,7 +1357,7 @@ local cutDim = new("Frame", {
 	ZIndex = 7,
 	Parent = overLayer,
 })
--- баннер идёт по верхней части экрана, чтобы не закрывать саму ульту
+-- the banner runs across the top of the screen so it doesn't hide the ultimate itself
 local CUT_Y = 0.2
 local CUT_IN = UDim2.new(1, 1800, CUT_Y, 0)
 local cut = new("Frame", {
@@ -1398,7 +1398,7 @@ local cutAbility = label({
 local cutToken = 0
 
 ---------------------------------------------------------------------
--- Поверх всего: экран смерти
+-- On top of everything: death screen
 ---------------------------------------------------------------------
 local death = new("Frame", {
 	Name = "Death",
@@ -1415,7 +1415,7 @@ local deathText = label({
 	Size = UDim2.fromOffset(1400, 130),
 	FontFace = F.Title,
 	TextSize = 116,
-	Text = "ПОВЕРЖЕН",
+	Text = "DEFEATED",
 	Parent = death,
 }, {
 	gradient(Color3.fromRGB(255, 215, 215), Color3.fromRGB(230, 30, 60)),
@@ -1437,11 +1437,11 @@ local deathToken = 0
 ---------------------------------------------------------------------
 local titleToken = 0
 local titleTweens: { Tween } = {}
-local refreshMeter: () -> () -- задаётся ниже (шкала героя)
+local refreshMeter: () -> () -- assigned below (hero meter)
 local TITLE_BIG = UDim2.new(0.5, 0, 0, 64)
 local TITLE_SMALL = UDim2.new(0.5, 0, 0, 12)
 
--- надписи «ВЫБРАТЬ / ВЫБРАН» над статуями (меняем только у себя на экране)
+-- "EQUIP / EQUIPPED" labels above statues (changed only on this player's screen)
 local function refreshStatueLabels()
 	local folder = workspace:FindFirstChild("LobbyHeroes")
 	if not folder then
@@ -1452,7 +1452,7 @@ local function refreshStatueLabels()
 		local sel = gui and gui:FindFirstChild("Select")
 		if sel and sel:IsA("TextLabel") then
 			local mine = currentHero ~= nil and m.Name == "Hero_" .. currentHero.Id
-			sel.Text = if mine then "ВЫБРАН ✓" else "ВЫБРАТЬ"
+			sel.Text = if mine then "EQUIPPED ✓" else "EQUIP"
 			sel.TextColor3 = if mine then Color3.fromRGB(110, 235, 120) else Color3.fromRGB(90, 170, 255)
 		end
 	end
@@ -1469,16 +1469,16 @@ task.spawn(function()
 	end
 end)
 
--- кнопка «В БОЙ!» и строка над ней
+-- PLAY button and the line above it
 local function refreshPlay()
 	if currentHero then
-		playText.Text = "В БОЙ!"
+		playText.Text = "PLAY!"
 		playGrad.Color = PLAY_GREEN
-		setHint({ string.format('Выбран: <font color="#%s">%s</font>', currentHero.Color:Lerp(WHITE, 0.2):ToHex(), Config.Upper(currentHero.Name)) })
+		setHint({ string.format('Equipped: <font color="#%s">%s</font>', currentHero.Color:Lerp(WHITE, 0.2):ToHex(), Config.Upper(currentHero.Name)) })
 	else
-		playText.Text = "ВЫБРАТЬ ГЕРОЯ"
+		playText.Text = "PICK A HERO"
 		playGrad.Color = PLAY_BLUE
-		setHint({ "Подойди к статуе и нажми", { Key = "E" } })
+		setHint({ "Walk up to a statue and press", { Key = "E" } })
 	end
 end
 
@@ -1504,8 +1504,8 @@ function HUD.SetMode(m: string)
 		stack.Position = STACK_POS - UDim2.fromOffset(640, 0)
 		tween(stack, 0.5, { Position = STACK_POS }, Enum.EasingStyle.Back)
 	else
-		-- большой заголовок при входе в лобби, потом он уезжает наверх и
-		-- уменьшается, чтобы не перекрывать надписи над статуями
+		-- big title when entering the lobby, then it slides up and
+		-- shrinks so it doesn't cover the labels above the statues
 		titleToken += 1
 		local myTitle = titleToken
 		for _, t in titleTweens do
@@ -1539,7 +1539,7 @@ function HUD.SetHero(hero: any)
 	currentHero = hero
 	local c = hero.Color
 	local c2 = hero.Color2 or WHITE
-	-- карточка в лобби
+	-- lobby card
 	cardBorder.Color = c
 	previewBg.BackgroundColor3 = c
 	cardName.Text = Config.Upper(hero.Name)
@@ -1561,11 +1561,11 @@ function HUD.SetHero(hero: any)
 	end
 	refreshHeroCards()
 	refreshStatueLabels()
-	-- арена
-	abilLabel.Text = string.format('Способности:  <font color="#%s">%s</font>', c:Lerp(WHITE, 0.2):ToHex(), Config.Upper(hero.Name))
+	-- arena
+	abilLabel.Text = string.format('Abilities:  <font color="#%s">%s</font>', c:Lerp(WHITE, 0.2):ToHex(), Config.Upper(hero.Name))
 	styleSlot("E", hero.E.Name, c)
 	styleSlot("R", hero.R.Name, c2:Lerp(c, 0.4))
-	styleSlot("M1", if hero.M1 and hero.M1.Name then hero.M1.Name else "Удар", if hero.M1 then c:Lerp(Color3.fromRGB(60, 60, 80), 0.6) else nil)
+	styleSlot("M1", if hero.M1 and hero.M1.Name then hero.M1.Name else "Punch", if hero.M1 then c:Lerp(Color3.fromRGB(60, 60, 80), 0.6) else nil)
 	refreshMeter()
 end
 
@@ -1587,7 +1587,7 @@ function HUD.SetHealth(h: number, max: number)
 	lowHp = frac > 0 and frac <= 0.3
 end
 
--- Начать перезарядку слота (M1, Q, E, R). Сам ромб обновляется каждый кадр.
+-- Start a slot cooldown (M1, Q, E, R). The diamond itself updates every frame.
 function HUD.SetCooldown(key: string, duration: number)
 	local s = slots[key]
 	if not s then
@@ -1598,7 +1598,7 @@ function HUD.SetCooldown(key: string, duration: number)
 	s.ready = false
 end
 
--- Навык можно нажать второй раз (window секунд) — ромб светится, подпись меняется
+-- The ability can be pressed again (window seconds): the diamond glows and the name changes
 local recastInfo: { [string]: { untilT: number } } = {}
 function HUD.SetRecast(key: string, window: number?, name: string?)
 	local s = slots[key]
@@ -1619,7 +1619,7 @@ function HUD.SetRecast(key: string, window: number?, name: string?)
 	end
 end
 
--- Следим за своим персонажем: превращение (FormName/FormEnd) и шкала (Meter)
+-- Watch our own character: transformation (FormName/FormEnd) and meter (Meter)
 local watchConns: { RBXScriptConnection } = {}
 local watchedChar: Model? = nil
 refreshMeter = function()
@@ -1629,7 +1629,7 @@ refreshMeter = function()
 	meterHolder.Visible = show
 	if show then
 		local color = hero.Meter.Color or hero.Color
-		meterLabel.Text = Config.Upper(hero.Meter.Name or "Шкала")
+		meterLabel.Text = Config.Upper(hero.Meter.Name or "Meter")
 		meterLabel.TextColor3 = color:Lerp(WHITE, 0.35)
 		meterGrad.Color = ColorSequence.new(color:Lerp(WHITE, 0.3), color:Lerp(Color3.new(0, 0, 0), 0.3))
 		local v = (c :: Model):GetAttribute("Meter")
@@ -1665,7 +1665,7 @@ function HUD.WatchCharacter(c: Model)
 	end
 end
 
--- Перезарядка от сервера: поправляем, только если сильно расходится
+-- Cooldown from the server: correct it only if it differs a lot
 function HUD.SyncCooldown(key: string, duration: number)
 	local s = slots[key]
 	if s and math.abs(s.readyAt - (os.clock() + duration)) > 0.3 then
@@ -1747,7 +1747,7 @@ function HUD.KillFeed(killer: string?, killerHero: any?, victim: string, victimH
 	})
 	local sc = new("UIScale", { Parent = entry })
 	pop(sc, 0.4, 0.3)
-	-- не больше 5 строк
+	-- at most 5 lines
 	local entries = {}
 	for _, c in feed:GetChildren() do
 		if c:IsA("Frame") then
@@ -1814,7 +1814,7 @@ function HUD.ShowDeath(seconds: number)
 			if my ~= deathToken then
 				return
 			end
-			deathSub.Text = "Возрождение через " .. i .. "..."
+			deathSub.Text = "Respawning in " .. i .. "..."
 			task.wait(1)
 		end
 	end)
@@ -1826,7 +1826,7 @@ function HUD.HideDeath()
 end
 
 ---------------------------------------------------------------------
--- Кнопка выбора у статуи (вместо стандартной)
+-- Pick button at statues (instead of the default one)
 ---------------------------------------------------------------------
 ProximityPromptService.PromptShown:Connect(function(prompt: ProximityPrompt)
 	if prompt.Style ~= Enum.ProximityPromptStyle.Custom then
@@ -1918,7 +1918,7 @@ ProximityPromptService.PromptShown:Connect(function(prompt: ProximityPrompt)
 end)
 
 ---------------------------------------------------------------------
--- Каждый кадр: цифры перезарядки, комбо, края экрана, статуя в карточке
+-- Every frame: cooldown numbers, combo, screen edges, card statue
 ---------------------------------------------------------------------
 RunService.RenderStepped:Connect(function(dt)
 	local now = os.clock()
@@ -1938,8 +1938,8 @@ RunService.RenderStepped:Connect(function(dt)
 				pop(s.scale, 1.25, 0.35)
 			end
 		end
-		-- на перезарядке: тень тает сверху вниз и тикают секунды;
-		-- если навык можно нажать второй раз — ромб светится и показывает букву
+		-- on cooldown: the shade melts from top to bottom and seconds tick;
+		-- if the ability can be pressed again, the diamond glows and shows its letter
 		local cooling = not s.ready and rc == nil
 		local number = cooling and s.total >= 1
 		s.shade.Visible = cooling
@@ -1958,7 +1958,7 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- таймер превращения
+	-- transformation timer
 	if formPill.Visible then
 		local leftForm = math.max(formEnd - workspace:GetServerTimeNow(), 0)
 		formText.Text = string.format('⚡ %s  <font color="#FFE27A">%.1f</font>', Config.Upper(formName), leftForm)

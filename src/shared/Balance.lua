@@ -1,52 +1,71 @@
--- ТАБЛИЦА БАЛАНСА: все цифры героев в одном месте.
--- Меняй цифры здесь — герои возьмут их сами. У всех 100 ХП.
---   Cooldown — перезарядка в секундах.  Остальное — урон, если не сказано другое.
+-- BALANCE TABLE: every hero number in one place.
+-- Change numbers here and heroes pick them up. Everyone has 100 HP.
+--   Cooldown = seconds between uses. Everything else is damage unless noted.
 
 local Balance = {}
 
 ---------------------------------------------------------------------
--- Рукопашка (ЛКМ) — одинаковые правила для всех:
--- один удар; кто первый попал — сбивает с ног, соперник лежит DownTime секунд,
--- и пока лежит и ещё ProtectAfter секунд после — его нельзя бить (ни ударом, ни навыком).
--- Удар сбивает и навык, который соперник в этот момент делает.
+-- Melee (LMB) uses the same rules for everyone:
+-- one hit; whoever lands first knocks the other down for DownTime seconds,
+-- and while down plus ProtectAfter seconds after, they cannot be hit (by punches or abilities).
+-- The hit also cancels the ability the victim was using.
 ---------------------------------------------------------------------
 Balance.Melee = {
 	Damage = 8,
 	Cooldown = 1.0,
-	Windup = 0.14, -- замах: через сколько после нажатия удар попадает
-	Reach = 4.2, -- как далеко перед героем бьёт
-	Box = Vector3.new(6, 6, 6), -- размер зоны удара
-	Knockback = 55, -- сила отлёта вперёд
-	Lift = 22, -- и вверх
-	DownTime = 1.8, -- сколько лежит
-	ProtectAfter = 1.0, -- защита ещё столько после того, как встал
+	Windup = 0.14, -- wind-up: time from click to hit
+	Reach = 4.2, -- how far in front of the hero the hit reaches
+	Box = Vector3.new(6, 6, 6), -- size of the hit zone
+	Knockback = 55, -- forward knockback
+	Lift = 22, -- and upward
+	DownTime = 1.8, -- how long the victim lies down
+	ProtectAfter = 1.0, -- protection lasts this long after standing up
 }
 
 ---------------------------------------------------------------------
--- Герои. M1 — свой удар (что не указано, берётся из Melee выше).
+-- Heroes. M1 = their own punch numbers (anything missing comes from Melee above).
 ---------------------------------------------------------------------
 Balance.Denji = {
 	M1 = { Damage = 9, Cooldown = 1.0 },
 	E = {
 		Cooldown = 7,
-		Hit = 6, -- пила на цепи попала
-		Uppercut = 8, -- подкинул пилой
-		Recast = 11, -- «По цепи!»: прилетел и впечатал в землю
+		Hit = 6, -- chainsaw on the chain hits
+		Uppercut = 8, -- launches them with the saw
+		Recast = 11, -- "Ride the Chain!": flies in and slams them down
 	},
 	R = {
 		Cooldown = 15,
-		Tick = 4, -- каждый пил в захвате
-		Ticks = 7, -- сколько раз пилит
-		Final = 14, -- добивание
-		Miss = 12, -- волчок, если никого не поймал
+		Tick = 4, -- each saw hit during the grab
+		Ticks = 7, -- how many saw hits
+		Final = 14, -- finisher
+		Miss = 12, -- spin attack if nobody was caught
 	},
 	Passive = {
-		Lifesteal = 0.12, -- лечится на 12% от урона
-		ReviveHealth = 0.35, -- «Шнур Почиты»: встаёт с 35% ХП (раз за жизнь)
+		Lifesteal = 0.12, -- heals 12% of damage dealt
+		ReviveHealth = 0.35, -- "Pochita's Cord": gets back up with 35% HP (once per life)
 	},
 }
 
--- Настройки удара ЛКМ для героя (общие правила + его цифры)
+Balance.Reze = {
+	M1 = { Damage = 8, Cooldown = 0.9 },
+	E = {
+		Cooldown = 10,
+		Blast = 14, -- explosion around her when she pulls the pin
+		Radius = 12, -- size of that explosion
+		FormTime = 10, -- how long the bomb form lasts
+		FormDamage = 1.2, -- in bomb form every hit deals 20% more
+	},
+	R = {
+		Cooldown = 16,
+		Bomb = 6, -- the bomb hits
+		Step = 5, -- each explosion in the air
+		Steps = 4, -- how many explosions in the air
+		Final = 16, -- the mushroom finisher
+		Miss = 10, -- the bomb missed and blew up on its own
+	},
+}
+
+-- LMB settings for a hero (shared rules + the hero's own numbers)
 function Balance.MeleeFor(heroId: string?): { [string]: any }
 	local out = table.clone(Balance.Melee)
 	local hero = heroId and (Balance :: any)[heroId]

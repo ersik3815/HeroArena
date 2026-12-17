@@ -1,4 +1,4 @@
--- Общие настройки игры. Меняй цифры тут, чтобы подкрутить баланс.
+-- Shared game settings. Tweak numbers here.
 
 local Config = {}
 
@@ -6,16 +6,16 @@ Config.BaseSpeed = 18
 Config.BaseJump = 7.5
 Config.RespawnTime = 3
 
--- Рукопашка (ЛКМ) — в Balance.lua
+-- Melee (LMB) numbers live in Balance.lua
 
--- Рывок (Q)
+-- Dash (Q)
 Config.Dash = {
 	Cooldown = 1.6,
 	Speed = 95,
 	Time = 0.18,
 }
 
--- Звуки из бесплатной библиотеки Roblox (Creator Store)
+-- Sounds from the free Roblox Creator Store
 Config.Sounds = {
 	Swing = "rbxassetid://76909623649227",
 	Swing2 = "rbxassetid://130071482231047",
@@ -29,7 +29,7 @@ Config.Sounds = {
 	Zap = "rbxassetid://15110260312",
 	Ice = "rbxassetid://9125611419",
 	IceBreak = "rbxassetid://15749927835",
-	-- бензопила (Денджи)
+	-- chainsaw (Denji)
 	SawSwing = "rbxassetid://117604846087301",
 	SawSwing2 = "rbxassetid://129972325154662",
 	SawHit = "rbxassetid://133850299035625",
@@ -38,7 +38,7 @@ Config.Sounds = {
 	SawLoop = "rbxassetid://115269891686710",
 }
 
--- Шрифты с русскими буквами (Bangers — только для цифр и латиницы)
+-- Fonts (Bangers has Latin letters and digits only)
 Config.Fonts = {
 	Title = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy, Enum.FontStyle.Italic),
 	Label = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Bold, Enum.FontStyle.Italic),
@@ -46,16 +46,16 @@ Config.Fonts = {
 	Comic = Font.new("rbxasset://fonts/families/Bangers.json"),
 }
 
--- ЗАГЛАВНЫЕ буквы, включая русские (string.upper умеет только английские)
+-- UPPERCASE that also handles Cyrillic (string.upper only does Latin)
 function Config.Upper(s: string): string
 	local out = {}
 	for _, cp in utf8.codes(s) do
 		if cp >= 0x61 and cp <= 0x7A then
 			cp -= 0x20 -- a-z
 		elseif cp >= 0x430 and cp <= 0x44F then
-			cp -= 0x20 -- а-я
+			cp -= 0x20 -- Cyrillic lowercase
 		elseif cp >= 0x450 and cp <= 0x45F then
-			cp -= 0x50 -- ё и др.
+			cp -= 0x50 -- Cyrillic extras
 		end
 		table.insert(out, utf8.char(cp))
 	end

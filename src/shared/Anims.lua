@@ -1,12 +1,12 @@
--- Анимации для всех героев (без загрузки файлов анимаций).
--- Каждая анимация — ключевые кадры: { время, поза, сглаживание }.
--- Поза — повороты суставов персонажа R15 в градусах:
---   Плечо (RightShoulder/LeftShoulder): A(90) — рука вперёд, A(90, -30) — вперёд и вправо,
---     A(0, 0, 90) — правая рука в сторону (для левой z = -90).
---   Локоть: A(90) — согнуть. Колено: A(-90) — согнуть. Бедро: A(40) — нога вперёд.
---   Waist (пояс): A(0, 30) — корпус повернуть влево, A(-15) — наклон вперёд.
---   Neck (шея): A(20) — голову вверх, A(0, 20) — голову влево.
---   Root (всё тело): T(x, y, z, ...) — сдвиг тела: y < 0 — присесть, z < 0 — шаг вперёд.
+-- Animations for all heroes (no animation assets needed).
+-- Each animation is a list of keyframes: { time, pose, easing }.
+-- A pose rotates R15 joints, in degrees:
+--   Shoulder (RightShoulder/LeftShoulder): A(90) = arm forward, A(90, -30) = forward and to the right,
+--     A(0, 0, 90) = right arm out to the side (left arm uses z = -90).
+--   Elbow: A(90) = bend. Knee: A(-90) = bend. Hip: A(40) = leg forward.
+--   Waist: A(0, 30) = turn the torso left, A(-15) = lean forward.
+--   Neck: A(20) = look up, A(0, 20) = look left.
+--   Root (whole body): T(x, y, z, ...) = move the body: y < 0 crouch, z < 0 step forward.
 
 local function A(x: number?, y: number?, z: number?): CFrame
 	return CFrame.fromEulerAnglesYXZ(math.rad(x or 0), math.rad(y or 0), math.rad(z or 0))
@@ -16,7 +16,7 @@ local function T(px: number, py: number, pz: number, x: number?, y: number?, z: 
 	return CFrame.new(px, py, pz) * A(x, y, z)
 end
 
--- Склеивает несколько кусков позы в одну
+-- Merges several pose pieces into one
 local function P(...: { [string]: CFrame }): { [string]: CFrame }
 	local out = {}
 	for i = 1, select("#", ...) do
@@ -30,7 +30,7 @@ end
 local Anims = {}
 
 ---------------------------------------------------------------------
--- Базовые куски поз
+-- Base pose pieces
 ---------------------------------------------------------------------
 local GUARD = {
 	RightShoulder = A(45, 0, 16),
@@ -73,7 +73,7 @@ local CROUCH = {
 local GUARD_POSE = P(GUARD, STANCE)
 
 ---------------------------------------------------------------------
--- Удары рукой (ЛКМ)
+-- Punches (LMB)
 ---------------------------------------------------------------------
 local JAB_WIND = P(STANCE, {
 	Waist = A(0, -22),
@@ -209,7 +209,7 @@ Anims.Punch4 = {
 }
 
 ---------------------------------------------------------------------
--- Рывок (Q)
+-- Dash (Q)
 ---------------------------------------------------------------------
 local DASH = {
 	Root = T(0, -0.25, 0, -28),
@@ -232,9 +232,9 @@ Anims.Dash = {
 }
 
 ---------------------------------------------------------------------
--- Навыки
+-- Abilities
 ---------------------------------------------------------------------
--- Бросок одной рукой (огненный шар)
+-- One-handed throw
 local THROW_WIND = {
 	Root = T(0, -0.2, 0.25, 6),
 	Waist = A(0, -32),
@@ -269,7 +269,7 @@ Anims.Throw = {
 	},
 }
 
--- Взмах рукой веером (ледяные осколки)
+-- Fan-shaped arm swing
 local FAN_WIND = P(STANCE, {
 	Waist = A(0, 35),
 	Neck = A(0, -30),
@@ -299,7 +299,7 @@ Anims.Fan = {
 	},
 }
 
--- Низкий выпад с рассекающим ударом (молниеносный рывок)
+-- Low lunge with a slicing strike
 local IAI = {
 	Root = T(0, -0.55, -0.3, -18),
 	Waist = A(-6, -20),
@@ -321,7 +321,7 @@ Anims.Iai = {
 	Keys = { { 0, IAI }, { 0.32, IAI } },
 }
 
--- Накопление силы: присел, руки скрещены, дрожит
+-- Charging up: crouched, arms crossed, shaking
 local CHARGE = P(CROUCH, {
 	Waist = A(-15),
 	Neck = A(-10),
@@ -348,7 +348,7 @@ Anims.Charge = {
 	},
 }
 
--- Выброс силы: руки и голова вверх
+-- Power burst: arms and head up
 local BURST = {
 	Root = T(0, 0.3, 0, 10),
 	Waist = A(15),
@@ -367,7 +367,7 @@ Anims.Burst = {
 	Keys = { { 0, BURST, "Out" }, { 0.45, BURST } },
 }
 
--- Призыв молнии: рука в небо, потом указать на цель
+-- Calling lightning: hand to the sky, then point at the target
 local SKY_UP = P(STANCE, {
 	Waist = A(10, 10),
 	Neck = A(28),
@@ -398,7 +398,7 @@ Anims.SkyCall = {
 	},
 }
 
--- Прыжок и удар об землю (приземление "как супергерой")
+-- Jump and ground slam (superhero landing)
 local SLAM_UP = {
 	Root = T(0, 0.5, 0.1, 10),
 	Waist = A(12),
@@ -441,7 +441,7 @@ Anims.Slam = {
 }
 
 ---------------------------------------------------------------------
--- Получение урона
+-- Getting hit
 ---------------------------------------------------------------------
 local HIT_A = {
 	Root = T(0, -0.1, 0.35, 12),
@@ -494,7 +494,7 @@ Anims.HitHeavy = {
 	Keys = { { 0, HEAVY, "Out" }, { 0.4, HEAVY } },
 }
 
--- Оглушение (крутится, пока не закончится)
+-- Stunned (sways until it ends)
 local DAZE_A = {
 	Waist = A(-8, 0, 6),
 	Neck = A(-18, 10, 12),
@@ -520,7 +520,7 @@ Anims.Dazed = {
 }
 
 ---------------------------------------------------------------------
--- Сбит с ног (рукопашка): лежит на спине, потом встаёт
+-- Knocked down (melee): lies on the back, then gets up
 ---------------------------------------------------------------------
 local DOWNED = {
 	Root = T(0, -2.3, 0.6, 82),
@@ -554,8 +554,8 @@ Anims.GetUp = {
 }
 
 ---------------------------------------------------------------------
--- Для файлов героев: помощники и базовые позы, чтобы герой мог описать
--- свои анимации у себя (таблица hero.Anims добавляется сюда при запуске)
+-- For hero files: helpers and base poses so a hero can define
+-- its own animations (hero.Anims is merged in at startup)
 ---------------------------------------------------------------------
 Anims.A = A :: any
 Anims.T = T :: any
@@ -569,7 +569,7 @@ Anims.Pose = {
 	GUARD_POSE = GUARD_POSE,
 } :: any
 
--- Добавить анимации героя (вызывает Controller при загрузке героев)
+-- Add a hero's animations (Controller calls this while loading heroes)
 function Anims.Register(list: { [string]: any })
 	for name, def in list do
 		Anims[name] = def

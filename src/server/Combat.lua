@@ -1,6 +1,6 @@
--- Combat: общие боевые штуки для всех героев (работает на сервере).
--- Хитбоксы, урон, отбрасывание, оглушение, снаряды.
--- Всё красивое (огонь, искры, цифры урона) рисуют игроки у себя: сервер шлёт им FX.
+-- Combat: shared fighting tools for all heroes (server side).
+-- Hitboxes, damage, knockback, stuns, projectiles.
+-- Everything pretty (fire, sparks, damage numbers) is drawn by each client: the server sends them FX.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -22,7 +22,7 @@ local function now(): number
 end
 
 ---------------------------------------------------------------------
--- Отправка эффектов игрокам
+-- Sending effects to players
 ---------------------------------------------------------------------
 function Combat.FX(name: string, data: { [string]: any }, except: Player?)
 	local remote = FXRemote
@@ -40,12 +40,12 @@ function Combat.FX(name: string, data: { [string]: any }, except: Player?)
 	end
 end
 
--- Проиграть анимацию у персонажа (у всех игроков, кроме except). speed — скорость (1 = обычная)
+-- Play an animation on a character (for every player except `except`). speed: 1 = normal
 function Combat.PlayAnim(char: Model, name: string, except: Player?, speed: number?)
 	Combat.FX("Anim", { Char = char, Name = name, Speed = speed }, except)
 end
 
--- Эффект конкретного героя (функция из его таблицы FX)
+-- An effect of a specific hero (a function from its FX table)
 function Combat.HeroFX(ctx: any, fxName: string, data: { [string]: any })
 	data.Hero = ctx.HeroId
 	data.Fx = fxName
@@ -53,9 +53,9 @@ function Combat.HeroFX(ctx: any, fxName: string, data: { [string]: any })
 end
 
 ---------------------------------------------------------------------
--- Поиск целей
+-- Finding targets
 ---------------------------------------------------------------------
--- Находит живой Humanoid по любой детали персонажа
+-- Finds a living Humanoid from any part of a character
 function Combat.GetHumanoid(part: Instance): Humanoid?
 	local model = part:FindFirstAncestorWhichIsA("Model")
 	while model do
@@ -84,17 +84,17 @@ local function collect(parts: { BasePart }, exclude: Instance?): { Humanoid }
 	return list
 end
 
--- Все живые противники в коробке
+-- All living enemies inside a box
 function Combat.HitBox(cframe: CFrame, size: Vector3, exclude: Instance?): { Humanoid }
 	return collect(workspace:GetPartBoundsInBox(cframe, size), exclude)
 end
 
--- Все живые противники в радиусе
+-- All living enemies within a radius
 function Combat.HitRadius(position: Vector3, radius: number, exclude: Instance?): { Humanoid }
 	return collect(workspace:GetPartBoundsInRadius(position, radius), exclude)
 end
 
--- Направление "от центра к цели" по земле
+-- Direction from the center to the target, flat on the ground
 function Combat.Away(center: Vector3, hum: Humanoid, fallback: Vector3): Vector3
 	local root = (hum.Parent :: Model):FindFirstChild("HumanoidRootPart") :: BasePart?
 	local away = if root then (root.Position - center) * Vector3.new(1, 0, 1) else Vector3.zero
@@ -102,20 +102,20 @@ function Combat.Away(center: Vector3, hum: Humanoid, fallback: Vector3): Vector3
 end
 
 ---------------------------------------------------------------------
--- Оглушение, замедление, отбрасывание
+-- Stuns, slows, knockback
 ---------------------------------------------------------------------
 function Combat.IsStunned(hum: Humanoid): boolean
 	return (hum:GetAttribute("StunUntil") or 0) > now()
 end
 
 ---------------------------------------------------------------------
--- Формы (превращения): Доспех Берсерка, форма бомбы и т.п.
--- Пока форма идёт, у персонажа другие цифры (Mods):
---   Damage = 1.3       — бьёт сильнее          DamageTaken = 0.8 — получает меньше
---   Armor = true       — не сбивают с ног      M1Speed = 1.4     — ЛКМ быстрее
---   Lifesteal = 0.15   — лечится от урона      Speed = 22        — бегает быстрее
---   OnEnd = function() — что случится, когда форма закончится
--- Числа и true/false видны и игрокам: атрибуты персонажа "Mod_<имя>".
+-- Forms (transformations): Berserker Armor, bomb form, etc.
+-- While a form is active the character gets different numbers (Mods):
+--   Damage = 1.3       hits harder            DamageTaken = 0.8  takes less damage
+--   Armor = true       can't be knocked down  M1Speed = 1.4      faster LMB
+--   Lifesteal = 0.15   heals from damage      Speed = 22         runs faster
+--   OnEnd = function() what happens when the form ends
+-- Numbers and true/false are visible to clients as character attributes "Mod_<name>".
 ---------------------------------------------------------------------
 type Form = { Name: string, Until: number, Mods: { [string]: any }, Token: number }
 local forms: { [Model]: Form } = {}
@@ -129,7 +129,7 @@ function Combat.GetForm(char: Model?): Form?
 	return nil
 end
 
--- Значение из текущей формы персонажа (или default, если формы нет)
+-- A value from the character's current form (or default when there is no form)
 function Combat.Mod(char: Model?, key: string, default: any): any
 	local f = Combat.GetForm(char)
 	local v = f and f.Mods[key]
@@ -147,7 +147,7 @@ local function clearModAttributes(char: Model)
 	end
 end
 
--- Закончить форму. silent = true — без OnEnd (например, если герой умер)
+-- End a form. silent = true skips OnEnd (for example when the hero died)
 function Combat.EndForm(char: Model, silent: boolean?)
 	local f = forms[char]
 	if not f then
@@ -204,7 +204,7 @@ function Combat.SetForm(char: Model, name: string, duration: number, mods: { [st
 	end)
 end
 
--- Папка для деталей формы (броня и т.п.): удаляется, когда форма кончится
+-- Folder for form parts (armor etc.): destroyed when the form ends
 function Combat.FormProps(char: Model): Model
 	local folder = char:FindFirstChild("FormProps") :: Model?
 	if not folder then
@@ -228,7 +228,7 @@ local function setSpeed(hum: Humanoid, duration: number, speed: number)
 	end)
 end
 
--- Оглушение/замедление. Скорость <= 4 — нельзя бить и юзать навыки.
+-- Stun/slow. Speed <= 4 means no attacks and no abilities.
 function Combat.Stun(hum: Humanoid, duration: number, speed: number?)
 	local s = speed or 2
 	if s <= 4 then
@@ -237,12 +237,12 @@ function Combat.Stun(hum: Humanoid, duration: number, speed: number?)
 	setSpeed(hum, duration, s)
 end
 
--- Остановить своего героя на время каста (это не оглушение)
+-- Stop your own hero during a cast (this is not a stun)
 function Combat.Root(hum: Humanoid, duration: number)
 	setSpeed(hum, duration, 0)
 end
 
--- Толкает персонажа (работает и для игроков, и для манекенов)
+-- Pushes a character (works for players and dummies)
 function Combat.Knockback(root: BasePart, velocity: Vector3, duration: number?)
 	if root.Anchored then
 		return
@@ -261,7 +261,7 @@ function Combat.Knockback(root: BasePart, velocity: Vector3, duration: number?)
 end
 
 ---------------------------------------------------------------------
--- Урон
+-- Damage
 ---------------------------------------------------------------------
 export type DamageOptions = {
 	Knockback: Vector3?,
@@ -271,11 +271,11 @@ export type DamageOptions = {
 	Heavy: boolean?,
 	Color: Color3?,
 	Freeze: boolean?,
-	Down: number?, -- сбит с ног (рукопашка): сколько лежит
-	Protect: number?, -- сколько секунд защита после сбивания
+	Down: number?, -- knocked down by melee: how long they lie
+	Protect: number?, -- seconds of protection after a knockdown
 }
 
--- Все герои (Main передаёт список при запуске): нужны для пассивок
+-- All heroes (Main passes the list at startup): needed for passives
 local Heroes: { [string]: any } = {}
 function Combat.SetHeroes(list: { [string]: any })
 	Heroes = list
@@ -284,8 +284,8 @@ function Combat.HeroOf(char: Instance?): any
 	return char and Heroes[char:GetAttribute("Hero") or ""]
 end
 
--- Наносит урон. Возвращает true, если попали.
--- Учитывает пассивки героев (Passive.DamageMult / OnDealt / OnLethal) и формы (Mods).
+-- Deals damage. Returns true if it landed.
+-- Applies hero passives (Passive.DamageMult / OnDealt / OnLethal) and forms (Mods).
 function Combat.Damage(attacker: Player?, hum: Humanoid, amount: number, opts: DamageOptions?): boolean
 	local o: DamageOptions = opts or {}
 	if hum.Health <= 0 then
@@ -297,10 +297,10 @@ function Combat.Damage(attacker: Player?, hum: Humanoid, amount: number, opts: D
 	end
 	local victim = Players:GetPlayerFromCharacter(char)
 	if victim and not victim:GetAttribute("InArena") then
-		return false -- в лобби бить нельзя
+		return false -- no fighting in the lobby
 	end
 	if Combat.IsProtected(hum) then
-		return false -- лежит после рукопашки или только что встал: защита
+		return false -- lying down after a melee hit or just got up: protected
 	end
 	local attackerChar = attacker and attacker.Character
 	if attacker then
@@ -311,7 +311,7 @@ function Combat.Damage(attacker: Player?, hum: Humanoid, amount: number, opts: D
 		hum:SetAttribute("LastAttackTime", now())
 	end
 
-	-- сила удара: форма и пассивка того, кто бьёт; защита того, кого бьют
+	-- hit strength: attacker's form and passive, victim's defense
 	local mult = Combat.Mod(attackerChar, "Damage", 1) * Combat.Mod(char, "DamageTaken", 1)
 	local aHero = Combat.HeroOf(attackerChar)
 	if aHero and aHero.Passive and aHero.Passive.DamageMult then
@@ -326,7 +326,7 @@ function Combat.Damage(attacker: Player?, hum: Humanoid, amount: number, opts: D
 	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local saved = false
 	if amount >= hum.Health then
-		-- смертельный удар: у некоторых героев есть «второй шанс»
+		-- lethal hit: some heroes get a second chance
 		local vHero = Combat.HeroOf(char)
 		local p = vHero and vHero.Passive
 		if p and p.OnLethal then
@@ -340,7 +340,7 @@ function Combat.Damage(attacker: Player?, hum: Humanoid, amount: number, opts: D
 		hum:TakeDamage(amount)
 	end
 
-	-- вампиризм и «после удара» у атакующего
+	-- lifesteal and on-hit effects of the attacker
 	if attackerChar then
 		local aHum = attackerChar:FindFirstChildOfClass("Humanoid")
 		local steal = Combat.Mod(attackerChar, "Lifesteal", 0)
@@ -356,7 +356,7 @@ function Combat.Damage(attacker: Player?, hum: Humanoid, amount: number, opts: D
 	end
 
 	if saved then
-		return true -- пассивка сама покажет эффект
+		return true -- the passive shows its own effect
 	end
 	if root and o.Knockback and not armor then
 		Combat.Knockback(root, o.Knockback, o.KnockTime or 0.2)
@@ -384,9 +384,9 @@ function Combat.Damage(attacker: Player?, hum: Humanoid, amount: number, opts: D
 end
 
 ---------------------------------------------------------------------
--- Рукопашка: кто первый попал — сбивает с ног.
--- Соперник лежит b.DownTime секунд, пока лежит и ещё b.ProtectAfter — по нему ничего не проходит.
--- Сбитый герой бросает навык, который делал (он оглушён — ctx.CanContinue() даёт false).
+-- Melee: whoever lands first knocks the other down.
+-- The victim lies b.DownTime seconds; while down and b.ProtectAfter after, nothing hurts them.
+-- A knocked-down hero drops the ability they were using (they are stunned, so ctx.CanContinue() is false).
 ---------------------------------------------------------------------
 function Combat.IsProtected(hum: Humanoid): boolean
 	return (hum:GetAttribute("ProtectedUntil") or 0) > now()
@@ -407,19 +407,19 @@ function Combat.KnockDown(attacker: Player?, hum: Humanoid, b: { [string]: any }
 	if not ok or hum.Health <= 0 then
 		return ok
 	end
-	-- в броне (Доспех Берсерка и т.п.) с ног не сбить и защиты не даём
+	-- armored heroes (Berserker Armor etc.) can't be knocked down and get no protection
 	if Combat.Mod(char, "Armor", false) == true then
 		return true
 	end
 	hum:SetAttribute("ProtectedUntil", now() + b.DownTime + b.ProtectAfter)
-	-- если он кого-то держал в захвате — отпускает
+	-- if they were holding someone in a grab, let go
 	Combat.BreakGrabsBy(char)
 	return true
 end
 
 ---------------------------------------------------------------------
--- Захват: враг висит перед героем, оба стоят на месте, у них двоих — камера-катсцена.
--- Возвращает объект: g.Place(cf) — переставить обоих, g.Release(скорость) — отпустить.
+-- Grab: the enemy hangs in front of the hero, both stand still, and both get a cinematic camera.
+-- Returns an object: g.Place(cf) moves both, g.Release(velocity) lets go.
 ---------------------------------------------------------------------
 export type Grab = {
 	Victim: Humanoid,
@@ -429,7 +429,7 @@ export type Grab = {
 	Release: (velocity: Vector3?, time: number?) -> (),
 }
 
--- Кто кого сейчас держит (чтобы сбитый с ног отпускал захват)
+-- Who is grabbing whom (a knocked-down grabber lets go)
 local activeGrabs: { [Model]: any } = {}
 function Combat.BreakGrabsBy(char: Model)
 	local g = activeGrabs[char]
@@ -438,7 +438,7 @@ function Combat.BreakGrabsBy(char: Model)
 	end
 end
 
--- Поставить модель так, чтобы её HumanoidRootPart оказался в cf (точка опоры у моделей бывает разной)
+-- Place a model so its HumanoidRootPart ends up at cf (model pivots differ)
 local function placeRoot(model: Model, root: BasePart, cf: CFrame)
 	model:PivotTo(cf * root.CFrame:ToObjectSpace(model:GetPivot()))
 end
@@ -504,7 +504,7 @@ function Combat.Grab(ctx: any, victim: Humanoid, duration: number, offset: CFram
 		end
 	end
 	activeGrabs[ctx.Character] = g
-	-- страховка: отпустить в любом случае
+	-- safety: always let go eventually
 	task.delay(duration + 0.6, function()
 		g.Release()
 	end)
@@ -512,10 +512,10 @@ function Combat.Grab(ctx: any, victim: Humanoid, duration: number, offset: CFram
 end
 
 ---------------------------------------------------------------------
--- Рывок самого героя.
---   Target = деталь врага: летит прямо к ней и тормозит за Stop метров до неё.
---   Иначе летит по Dir (или прицелу) и тормозит, как только враг оказался прямо перед ним (Reach).
--- Возвращает пойманного врага (Humanoid) или nil.
+-- Dash of the hero itself.
+--   Target = an enemy part: flies straight at it and brakes Stop studs before it.
+--   Otherwise flies along Dir (or the aim) and brakes as soon as an enemy is right in front (Reach).
+-- Returns the caught enemy (Humanoid) or nil.
 ---------------------------------------------------------------------
 export type DashOptions = { Dir: Vector3?, Target: BasePart?, Speed: number, Time: number, Stop: number?, Reach: number? }
 
@@ -554,7 +554,7 @@ function Combat.Dash(ctx: any, o: DashOptions): Humanoid?
 		end
 		RunService.Heartbeat:Wait()
 	end
-	-- тормоз, чтобы не пролететь мимо
+	-- brake so we don't fly past
 	lv.VectorVelocity = Vector3.zero
 	task.wait(0.06)
 	lv:Destroy()
@@ -563,7 +563,7 @@ function Combat.Dash(ctx: any, o: DashOptions): Humanoid?
 end
 
 ---------------------------------------------------------------------
--- Детали на персонаже (оружие, броня): без массы, не мешают хитбоксам
+-- Parts on a character (weapons, armor): massless, ignored by hitboxes
 ---------------------------------------------------------------------
 function Combat.Weld(part: BasePart, to: BasePart, offset: CFrame)
 	part.Anchored = false
@@ -580,7 +580,7 @@ function Combat.Weld(part: BasePart, to: BasePart, offset: CFrame)
 	w.Parent = part
 end
 
--- Новая деталь с готовыми настройками (Shape, Size, Color, Material, ...)
+-- A new part with sane defaults (Shape, Size, Color, Material, ...)
 function Combat.MakePart(props: { [string]: any }): BasePart
 	local class = props.Class or "Part"
 	local p = Instance.new(class) :: BasePart
@@ -599,14 +599,14 @@ function Combat.MakePart(props: { [string]: any }): BasePart
 	return p
 end
 
--- Шкала героя (например, «Спираль» у Симона): 0..1 в атрибуте персонажа "Meter"
+-- Hero meter (for example Simon's Spiral): 0..1 in the character attribute "Meter"
 function Combat.AddMeter(char: Model, amount: number): number
 	local v = math.clamp((char:GetAttribute("Meter") or 0) + amount, 0, 1)
 	char:SetAttribute("Meter", v)
 	return v
 end
 
--- Урон по площади вокруг точки (кроме кастующего и except)
+-- Area damage around a point (except the caster and `except`)
 function Combat.Splash(ctx: any, position: Vector3, radius: number, amount: number, except: Humanoid?)
 	for _, hum in Combat.HitRadius(position, radius, ctx.Character) do
 		if hum ~= except then
@@ -621,7 +621,7 @@ function Combat.Splash(ctx: any, position: Vector3, radius: number, amount: numb
 end
 
 ---------------------------------------------------------------------
--- Смерть: тело падает как тряпичная кукла
+-- Death: the body falls like a ragdoll
 ---------------------------------------------------------------------
 function Combat.Ragdoll(char: Model)
 	for _, d in char:GetDescendants() do
@@ -649,7 +649,7 @@ function Combat.Ragdoll(char: Model)
 end
 
 ---------------------------------------------------------------------
--- Снаряды: сервер считает попадания, игроки рисуют полёт у себя
+-- Projectiles: the server checks hits, clients draw the flight
 ---------------------------------------------------------------------
 export type ProjectileParams = {
 	Visual: string,
@@ -691,7 +691,7 @@ function Combat.Projectile(ctx: any, p: ProjectileParams)
 	local traveled = 0
 	local conn: RBXScriptConnection
 	local done = false
-	-- cancelled = снаряд сбили (без взрыва и урона)
+	-- cancelled = the projectile was knocked out of the air (no explosion, no damage)
 	local function finish(at: Vector3, hum: Humanoid?, cancelled: boolean?)
 		if done then
 			return
@@ -741,7 +741,7 @@ function Combat.Projectile(ctx: any, p: ProjectileParams)
 	end)
 end
 
--- Сбить чужие снаряды рядом с точкой (например, взмахом меча). Возвращает, сколько сбито.
+-- Knock enemy projectiles out of the air near a point (for example with a sword swing). Returns how many.
 function Combat.DestroyProjectilesNear(position: Vector3, radius: number, except: Model?): number
 	local count = 0
 	for _, pr in activeProjectiles do

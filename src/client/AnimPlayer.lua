@@ -1,6 +1,6 @@
--- AnimPlayer: проигрывает анимации из Shared.Anims на любых персонажах.
--- Каждый кадр (перед физикой) поворачивает суставы через joint.Transform.
--- Работает и со старыми суставами (Motor6D), и с новыми (AnimationConstraint).
+-- AnimPlayer: plays animations from Shared.Anims on any character.
+-- Every frame (before physics) it rotates joints through joint.Transform.
+-- Works with old joints (Motor6D) and new ones (AnimationConstraint).
 
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -69,7 +69,7 @@ local function findJoints(char: Model): ({ [string]: any }, number)
 		if not JOINT_NAMES[d.Name] then
 			continue
 		end
-		-- новые суставы (AnimationConstraint) важнее старых (Motor6D)
+		-- new joints (AnimationConstraint) win over old ones (Motor6D)
 		if d:IsA("AnimationConstraint") or (d:IsA("Motor6D") and joints[d.Name] == nil) then
 			if joints[d.Name] == nil then
 				count += 1
@@ -117,7 +117,7 @@ local function getState(char: Model?): State?
 	return newState
 end
 
--- Все суставы, которые двигает анимация
+-- All joints an animation can move
 local function jointsOf(def: any): { string }
 	if def._joints then
 		return def._joints
@@ -136,7 +136,7 @@ local function jointsOf(def: any): { string }
 	return list
 end
 
--- Поза одного сустава в момент t (если сустав не указан — остаётся как был)
+-- Pose of one joint at time t (a joint that is not listed stays as it was)
 local function sampleJoint(def: any, t: number, j: string, base: CFrame): CFrame
 	local keys = def.Keys
 	local n = #keys
@@ -162,7 +162,7 @@ local function sampleJoint(def: any, t: number, j: string, base: CFrame): CFrame
 	return base
 end
 
--- снимок текущей позы для плавного перехода
+-- snapshot of the current pose for a smooth blend
 local function snapshot(s: State)
 	local from = {}
 	for j, cf in s.prev do
@@ -205,7 +205,7 @@ function AnimPlayer.StopLoop(char: Model?)
 	end
 end
 
--- Застыть в текущей позе (заморозка)
+-- Freeze in the current pose
 function AnimPlayer.Freeze(char: Model?, duration: number)
 	local s = getState(char)
 	if not s then
@@ -219,7 +219,7 @@ function AnimPlayer.Freeze(char: Model?, duration: number)
 	s.freezeUntil = os.clock() + duration
 end
 
--- Короткая пауза анимации при сильном ударе ("стоп-кадр")
+-- Short animation pause on a heavy hit (hit-stop)
 function AnimPlayer.Pause(char: Model?, duration: number)
 	local s = getState(char)
 	if s then
@@ -236,7 +236,7 @@ function AnimPlayer.IsPlaying(char: Model?, name: string?): boolean
 end
 
 ---------------------------------------------------------------------
--- Каждый кадр
+-- Every frame
 ---------------------------------------------------------------------
 local work: { [string]: boolean } = {}
 
@@ -262,7 +262,7 @@ local function update(dt: number)
 			end
 		end
 
-		-- время анимаций
+		-- animation time
 		local action = s.action
 		if action then
 			if now >= s.pauseUntil then
@@ -287,7 +287,7 @@ local function update(dt: number)
 		end
 		local frozen = s.freezePose ~= nil and now < s.freezeUntil
 		if s.freezePose and not frozen then
-			-- оттаяли: плавно возвращаемся
+			-- thawed: blend back smoothly
 			s.from = s.freezePose :: any
 			s.fromT = 0
 			s.fromDur = 0.15
@@ -299,7 +299,7 @@ local function update(dt: number)
 			continue
 		end
 
-		-- какие суставы трогаем в этот кадр
+		-- which joints we touch this frame
 		table.clear(work)
 		if action then
 			for _, j in jointsOf(action.def) do
@@ -344,7 +344,7 @@ local function update(dt: number)
 				s.prev[j] = nil
 				continue
 			end
-			-- поза от обычных анимаций Roblox (ходьба, прыжок). Если её никто не обновил — стоим ровно.
+			-- pose from the default Roblox animations (walk, jump). If nobody updated it, stand straight.
 			local base = joint.Transform
 			local last = s.prev[j]
 			if last and base == last then

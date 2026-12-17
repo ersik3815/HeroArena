@@ -1,6 +1,6 @@
--- Effects: всё красивое — частицы, вспышки, кольца, молнии, камни из земли,
--- тряска камеры, цифры урона, полёт снарядов.
--- Работает только у игрока, поэтому эффекты плавные и не грузят сервер.
+-- Effects: everything pretty: particles, flashes, rings, lightning, rocks from the ground,
+-- camera shake, damage numbers, projectile flight.
+-- Runs only on clients, so effects are smooth and cost the server nothing.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -15,7 +15,7 @@ local Settings = require(script.Parent:WaitForChild("Settings"))
 local player = Players.LocalPlayer
 
 local Effects = {}
-Effects.Anim = nil :: any -- сюда Controller кладёт AnimPlayer
+Effects.Anim = nil :: any -- Controller puts AnimPlayer here
 
 local folder = Instance.new("Folder")
 folder.Name = "ClientFX"
@@ -37,7 +37,7 @@ local TEX = {
 }
 
 ---------------------------------------------------------------------
--- Помощники
+-- Helpers
 ---------------------------------------------------------------------
 local function part(props: { [string]: any }): Part
 	local p = Instance.new("Part")
@@ -76,19 +76,19 @@ local function holderAt(pos: Vector3, life: number): Part
 	return h
 end
 
--- Покадровая анимация для эффектов из многих деталей
+-- Per-frame animation for effects made of many parts
 type Job = { start: number, duration: number, fn: (number) -> (), done: (() -> ())? }
 local jobs: { Job } = {}
 function Effects.Animate(duration: number, fn: (number) -> (), done: (() -> ())?)
 	table.insert(jobs, { start = os.clock(), duration = math.max(duration, 0.001), fn = fn, done = done })
 end
 
--- Своя деталь для эффекта героя (светящаяся, без столкновений, сама в папке эффектов)
+-- A part for a hero's own effect (glowing, no collisions, lives in the FX folder)
 Effects.Part = part
 
--- Дуга-взмах, как от меча или пилы.
--- cf — центр дуги; дуга лежит в плоскости XZ этой CFrame и идёт справа (+X) через перед (-Z) налево.
--- Наклони cf по Z (CFrame.Angles(0, 0, угол)), чтобы взмах был по диагонали; dir = -1 — слева направо.
+-- Swing arc, like from a sword or a chainsaw.
+-- cf = arc center; the arc lies in the XZ plane of this CFrame and goes from the right (+X) through the front (-Z) to the left.
+-- Roll cf around Z (CFrame.Angles(0, 0, angle)) for a diagonal swing; dir = -1 goes left to right.
 function Effects.Slash(cf: CFrame, radius: number, color: Color3, duration: number?, arcDeg: number?, width: number?, dir: number?)
 	local life = duration or 0.3
 	local arc = math.rad(arcDeg or 150)
@@ -135,7 +135,7 @@ function Effects.Slash(cf: CFrame, radius: number, color: Color3, duration: numb
 end
 
 ---------------------------------------------------------------------
--- Звук
+-- Sound
 ---------------------------------------------------------------------
 function Effects.Sound(id: string?, at: any, volume: number?, pitch: number?): Sound?
 	if not id or id == "" then
@@ -161,7 +161,7 @@ function Effects.Sound(id: string?, at: any, volume: number?, pitch: number?): S
 end
 
 ---------------------------------------------------------------------
--- Частицы
+-- Particles
 ---------------------------------------------------------------------
 local PRESETS: { [string]: { [string]: any } } = {
 	Fire = {
@@ -285,7 +285,7 @@ local function makeEmitter(preset: string, overrides: { [string]: any }?): Parti
 	return e
 end
 
--- Выброс частиц один раз
+-- One-time particle burst
 function Effects.Emit(at: any, preset: string, count: number, overrides: { [string]: any }?)
 	local e = makeEmitter(preset, overrides)
 	local life = e.Lifetime.Max + 0.3
@@ -299,7 +299,7 @@ function Effects.Emit(at: any, preset: string, count: number, overrides: { [stri
 	return e
 end
 
--- Постоянный поток частиц на детали (снаряды, аура)
+-- Continuous particle stream on a part (projectiles, auras)
 function Effects.Attach(target: Instance, preset: string, overrides: { [string]: any }?): ParticleEmitter
 	local e = makeEmitter(preset, overrides)
 	e.Enabled = true
@@ -308,7 +308,7 @@ function Effects.Attach(target: Instance, preset: string, overrides: { [string]:
 end
 
 ---------------------------------------------------------------------
--- Простые формы
+-- Simple shapes
 ---------------------------------------------------------------------
 function Effects.Light(pos: Vector3, color: Color3, range: number, brightness: number, duration: number)
 	local h = holderAt(pos, duration + 0.1)
@@ -333,7 +333,7 @@ function Effects.Sphere(pos: Vector3, s0: number, s1: number, color: Color3, dur
 	return p
 end
 
--- Светящийся шар-снаряд (ядро + оболочка + свет + шлейф)
+-- Glowing ball projectile (core + shell + light + trail)
 function Effects.Ball(pos: Vector3, size: number, color: Color3, opts: { [string]: any }?): Part
 	local o = opts or {}
 	local core = part({
@@ -384,7 +384,7 @@ function Effects.Ball(pos: Vector3, size: number, color: Color3, opts: { [string
 	return core
 end
 
--- Ледяной кристалл-снаряд, вытянутый вдоль направления полёта
+-- Ice crystal projectile, stretched along the flight direction
 function Effects.Shard(pos: Vector3, dir: Vector3, color: Color3, length: number): Part
 	local cf = CFrame.lookAt(pos, pos + dir) * CFrame.Angles(0, 0, math.rad(45))
 	local core = part({ Size = Vector3.new(0.35, 0.35, length * 0.9), CFrame = cf, Color = WHITE })
@@ -410,7 +410,7 @@ function Effects.Shard(pos: Vector3, dir: Vector3, color: Color3, length: number
 	return core
 end
 
--- Кольцо из светящихся кусочков (ударная волна по земле)
+-- Ring of glowing pieces (shockwave on the ground)
 function Effects.Ring(pos: Vector3, r0: number, r1: number, color: Color3, duration: number, thickness: number?, height: number?)
 	local th0 = thickness or 1
 	local h = height or 0.4
@@ -438,7 +438,7 @@ function Effects.Ring(pos: Vector3, r0: number, r1: number, color: Color3, durat
 	end)
 end
 
--- Молния из ломаных отрезков (белое ядро + цветное свечение)
+-- Lightning from jagged segments (white core + colored glow)
 function Effects.Bolt(from: Vector3, to: Vector3, color: Color3, width: number, duration: number, branches: number?)
 	local parts: { Part } = {}
 	local function chain(a: Vector3, b: Vector3, w: number, jitter: number, segments: number?)
@@ -485,7 +485,7 @@ function Effects.Bolt(from: Vector3, to: Vector3, color: Color3, width: number, 
 end
 
 ---------------------------------------------------------------------
--- Большие эффекты
+-- Big effects
 ---------------------------------------------------------------------
 function Effects.Explosion(pos: Vector3, color: Color3, color2: Color3, size: number)
 	Effects.Sphere(pos, size * 0.2, size, color2, 0.3, 0)
@@ -523,7 +523,7 @@ local function groundAt(pos: Vector3): (Vector3, Color3, Enum.Material)
 	return ray.Position, color, ray.Material
 end
 
--- Камни, вылетающие из земли кругом
+-- Rocks bursting out of the ground in a circle
 function Effects.Rocks(pos: Vector3, radius: number, count: number, duration: number?)
 	local life = duration or 1.4
 	local ground, color, material = groundAt(pos)
@@ -552,7 +552,7 @@ function Effects.Rocks(pos: Vector3, radius: number, count: number, duration: nu
 	Effects.Emit(ground, "Smoke", count, { Color = ColorSequence.new(color), Scale = 0.8, Speed = NumberRange.new(6, 14) })
 end
 
--- Ледяные шипы, растущие кругом из земли
+-- Ice spikes growing out of the ground in a circle
 function Effects.Spikes(pos: Vector3, r0: number, r1: number, count: number, color: Color3, duration: number?)
 	local life = duration or 1.5
 	for _ = 1, count do
@@ -592,7 +592,7 @@ function Effects.Spikes(pos: Vector3, r0: number, r1: number, count: number, col
 	end
 end
 
--- Осколки, разлетающиеся во все стороны
+-- Shards flying in every direction
 function Effects.Shards(pos: Vector3, color: Color3, count: number, speed: number?)
 	local sp = speed or 20
 	for _ = 1, count do
@@ -611,7 +611,7 @@ function Effects.Shards(pos: Vector3, color: Color3, count: number, speed: numbe
 	end
 end
 
--- Призрачная копия персонажа (после рывка)
+-- Ghost copy of a character (after a dash)
 function Effects.Afterimage(char: Model, color: Color3, duration: number?, transparency: number?)
 	local life = duration or 0.4
 	for _, d in char:GetDescendants() do
@@ -654,7 +654,7 @@ function Effects.Afterimage(char: Model, color: Color3, duration: number?, trans
 	end
 end
 
--- Частицы стягиваются к точке (накопление силы)
+-- Particles pulled into a point (charging up)
 function Effects.Gather(pos: Vector3, color: Color3, duration: number, radius: number?)
 	local r = radius or 10
 	local holder = part({ Shape = Enum.PartType.Ball, Size = Vector3.one * r * 2, CFrame = CFrame.new(pos), Transparency = 1 })
@@ -679,7 +679,7 @@ function Effects.Gather(pos: Vector3, color: Color3, duration: number, radius: n
 	Debris:AddItem(holder, duration + 0.6)
 end
 
--- Грозовая туча
+-- Storm cloud
 function Effects.Cloud(pos: Vector3, color: Color3, duration: number)
 	local holder = part({ Size = Vector3.new(18, 2, 18), CFrame = CFrame.new(pos), Transparency = 1 })
 	local e = makeEmitter("Smoke", {
@@ -695,7 +695,7 @@ function Effects.Cloud(pos: Vector3, color: Color3, duration: number)
 	Debris:AddItem(holder, duration + 0.3)
 end
 
--- Ледяная глыба вокруг замороженного
+-- Ice block around a frozen character
 function Effects.IceBlock(char: Model, color: Color3, duration: number)
 	local cf, size = char:GetBoundingBox()
 	local block = part({
@@ -716,7 +716,7 @@ function Effects.IceBlock(char: Model, color: Color3, duration: number)
 	end)
 end
 
--- Искра от удара
+-- Hit spark
 function Effects.Impact(pos: Vector3, color: Color3?, heavy: boolean?)
 	local c = color or WHITE
 	Effects.Sphere(pos, 0.5, if heavy then 7 else 3.5, WHITE, if heavy then 0.18 else 0.12, 0)
@@ -730,7 +730,7 @@ function Effects.Impact(pos: Vector3, color: Color3?, heavy: boolean?)
 	end
 end
 
--- Столб света (выбор героя)
+-- Pillar of light (hero picked)
 function Effects.Pillar(pos: Vector3, color: Color3, duration: number, height: number?, width: number?)
 	local h = height or 40
 	local w = width or 7
@@ -743,7 +743,7 @@ function Effects.Pillar(pos: Vector3, color: Color3, duration: number, height: n
 	Debris:AddItem(inner, duration + 0.05)
 end
 
--- Звёздочки, крутящиеся над головой оглушённого
+-- Stars spinning above a stunned head
 local starState: { [Model]: { untilT: number } } = {}
 function Effects.StunStars(char: Model, duration: number)
 	local head = char:FindFirstChild("Head") :: BasePart?
@@ -787,7 +787,7 @@ function Effects.StunStars(char: Model, duration: number)
 	end)
 end
 
--- Всплывающая цифра урона
+-- Floating damage number
 function Effects.DamageNumber(pos: Vector3, amount: number, color: Color3?, big: boolean?)
 	if not Settings.DamageNumbers then
 		return
@@ -827,7 +827,7 @@ function Effects.DamageNumber(pos: Vector3, amount: number, color: Color3?, big:
 end
 
 ---------------------------------------------------------------------
--- Экран: тряска, стоп-кадр, вспышки, линии скорости
+-- Screen: shake, freeze frame, flashes, speed lines
 ---------------------------------------------------------------------
 local shakeAmp, shakeEnd, shakeDur = 0, 0, 0.001
 
@@ -875,7 +875,7 @@ impactCC.Brightness = -0.05
 impactCC.Parent = Lighting
 local impactToken = 0
 
--- Чёрно-белый "стоп-кадр" как в аниме при сильном ударе
+-- Black-and-white anime freeze frame on a heavy hit
 function Effects.ImpactFrame(duration: number?)
 	if not Settings.Flashes then
 		return
@@ -911,7 +911,7 @@ function Effects.ScreenFlash(color: Color3, transparency: number, duration: numb
 	Debris:AddItem(f, duration + 0.05)
 end
 
--- Аниме-линии скорости от центра экрана
+-- Anime speed lines from the screen center
 function Effects.SpeedLines(duration: number, color: Color3?)
 	local holder = Instance.new("Frame")
 	holder.Size = UDim2.fromScale(1, 1)
@@ -947,7 +947,7 @@ function Effects.SpeedLines(duration: number, color: Color3?)
 	end)
 end
 
--- Защита после падения: персонаж мерцает белым, пока его нельзя бить
+-- Protection after a knockdown: the character flickers white while it can't be hit
 function Effects.Protect(char: Model, duration: number)
 	local old = char:FindFirstChild("ProtectGlow")
 	if old then
@@ -968,7 +968,7 @@ function Effects.Protect(char: Model, duration: number)
 	end)
 end
 
--- Огромная надпись на весь экран (название ульты: «ГИГА ДРИЛЛ БРЕЙК!!» и т.п.)
+-- Huge full-screen text (ultimate names like "GIGA DRILL BREAK!!")
 function Effects.BigText(text: string, color: Color3?, duration: number?)
 	local life = duration or 1.1
 	local label = Instance.new("TextLabel")
@@ -1002,7 +1002,7 @@ function Effects.BigText(text: string, color: Color3?, duration: number?)
 end
 
 ---------------------------------------------------------------------
--- Снаряды: летят у игрока синхронно с сервером
+-- Projectiles: fly on each client in sync with the server
 ---------------------------------------------------------------------
 type Proj = { visual: Instance, rot: CFrame, origin: Vector3, dir: Vector3, speed: number, range: number, t0: number, hero: string, kind: string }
 local projectiles: { [number]: Proj } = {}
@@ -1048,7 +1048,7 @@ function Effects.EndProjectile(id: number): Proj?
 end
 
 RunService.RenderStepped:Connect(function()
-	-- полёт снарядов
+	-- projectile flight
 	local serverNow = workspace:GetServerTimeNow()
 	for id, p in projectiles do
 		local elapsed = serverNow - p.t0
@@ -1063,7 +1063,7 @@ RunService.RenderStepped:Connect(function()
 			Effects.EndProjectile(id)
 		end
 	end
-	-- покадровые эффекты
+	-- per-frame effects
 	local t = os.clock()
 	for i = #jobs, 1, -1 do
 		local j = jobs[i]
@@ -1072,7 +1072,7 @@ RunService.RenderStepped:Connect(function()
 		if a >= 1 or not ok then
 			table.remove(jobs, i)
 			if not ok then
-				warn("Ошибка эффекта:", err)
+				warn("Effect error:", err)
 			end
 			if j.done then
 				pcall(j.done)

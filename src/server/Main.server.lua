@@ -1,4 +1,4 @@
--- Главный серверный скрипт: игроки, удары, навыки, убийства.
+-- Main server script: players, attacks, abilities, kills.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,7 +9,7 @@ local Balance = require(Shared:WaitForChild("Balance"))
 local Combat = require(script.Parent.Combat)
 local Lobby = require(script.Parent.Lobby)
 
--- Загружаем всех героев из папки Heroes
+-- Load every hero from the Heroes folder
 local Heroes: { [string]: any } = {}
 for _, module in Shared:WaitForChild("Heroes"):GetChildren() do
 	if module:IsA("ModuleScript") then
@@ -17,12 +17,12 @@ for _, module in Shared:WaitForChild("Heroes"):GetChildren() do
 		if ok and type(hero) == "table" and hero.Id then
 			Heroes[hero.Id] = hero
 		else
-			warn("Герой не загрузился:", module.Name, hero)
+			warn("Hero failed to load:", module.Name, hero)
 		end
 	end
 end
 
--- Связь между клиентом и сервером
+-- Client/server communication
 local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"
 local function newRemote(name: string): RemoteEvent
@@ -31,11 +31,11 @@ local function newRemote(name: string): RemoteEvent
 	r.Parent = remotes
 	return r
 end
-local ActionRemote = newRemote("Action") -- клиент -> сервер: нажал удар/навык
-local CooldownRemote = newRemote("Cooldown") -- сервер -> клиент: перезарядка
-local NotifyRemote = newRemote("Notify") -- сервер -> клиент: сообщения, килфид
-local FXRemote = newRemote("FX") -- сервер -> все: эффекты и анимации
-local MenuRemote = newRemote("Menu") -- клиент -> сервер: кнопки меню (в бой, в лобби, выбрать героя)
+local ActionRemote = newRemote("Action") -- client -> server: pressed an attack/ability
+local CooldownRemote = newRemote("Cooldown") -- server -> client: cooldowns
+local NotifyRemote = newRemote("Notify") -- server -> client: messages, kill feed
+local FXRemote = newRemote("FX") -- server -> everyone: effects and animations
+local MenuRemote = newRemote("Menu") -- client -> server: menu buttons (play, lobby, pick hero)
 remotes.Parent = ReplicatedStorage
 
 Players.RespawnTime = Config.RespawnTime
@@ -45,7 +45,7 @@ Combat.SetHeroes(Heroes)
 Lobby.Setup(Heroes, Combat, NotifyRemote, MenuRemote)
 
 ---------------------------------------------------------------------
--- Состояние каждого игрока
+-- Per-player state
 ---------------------------------------------------------------------
 type Recast = { Until: number, Data: any }
 type State = {
@@ -67,10 +67,10 @@ local function getState(player: Player): State
 end
 
 ---------------------------------------------------------------------
--- ЛКМ — рукопашка (правила и цифры в Shared/Balance.lua):
--- один удар; кто первый попал — сбивает соперника с ног (он лежит под защитой).
--- Если атакующего самого сбили во время замаха — его удар не проходит.
--- У героя может быть свой вид удара: hero.M1 = { Name, Anim, OnSwing } и hero.FX.M1.
+-- LMB melee (rules and numbers in Shared/Balance.lua):
+-- one hit; whoever lands first knocks the other down (they lie protected).
+-- If the attacker is knocked down during the wind-up, their hit is cancelled.
+-- A hero can have its own look for the hit: hero.M1 = { Name, Anim, OnSwing } and hero.FX.M1.
 ---------------------------------------------------------------------
 local function doM1(player: Player, state: State, char: Model, root: BasePart, aim: Vector3): number
 	local hero = Heroes[player:GetAttribute("Hero") or ""]
@@ -87,7 +87,7 @@ local function doM1(player: Player, state: State, char: Model, root: BasePart, a
 	task.delay(b.Windup / speed, function()
 		local hum = char:FindFirstChildOfClass("Humanoid")
 		if not root.Parent or not hum or hum.Health <= 0 or Combat.IsStunned(hum) or root.Anchored then
-			return -- сбили во время замаха
+			return -- knocked down during the wind-up
 		end
 		local cf = CFrame.lookAt(root.Position, root.Position + aim) * CFrame.new(0, 0, -b.Reach)
 		if m and m.OnSwing then
@@ -101,7 +101,7 @@ local function doM1(player: Player, state: State, char: Model, root: BasePart, a
 end
 
 ---------------------------------------------------------------------
--- Всё, что навык получает в ctx (см. README и героев в Shared/Heroes)
+-- Everything an ability gets in ctx (see README and the heroes in Shared/Heroes)
 ---------------------------------------------------------------------
 local function makeCtx(player: Player, state: State, slot: string, hero: any, char: Model, root: BasePart, hum: Humanoid, aim: Vector3, aimPos: Vector3)
 	local ctx = {
@@ -118,14 +118,14 @@ local function makeCtx(player: Player, state: State, slot: string, hero: any, ch
 		Slot = slot,
 		Data = nil :: any,
 	}
-	-- можно ли продолжать навык (не умер, не оглушили во время замаха)
+	-- can the ability continue (not dead, not stunned during the wind-up)
 	function ctx.CanContinue(): boolean
 		return char.Parent ~= nil
 			and hum.Health > 0
 			and player:GetAttribute("InArena") == true
 			and not Combat.IsStunned(hum)
 	end
-	-- открыть «второе нажатие» этого навыка (если у навыка есть Recast)
+	-- open the second press of this ability (if it has a Recast)
 	function ctx.OpenRecast(window: number?, data: any?)
 		local r = hero[slot] and hero[slot].Recast
 		if not r then
@@ -141,15 +141,15 @@ local function makeCtx(player: Player, state: State, slot: string, hero: any, ch
 			CooldownRemote:FireClient(player, slot, math.max(0, (state.cd[slot] or 0) - os.clock()), 0)
 		end
 	end
-	-- превращение / усиление на время (см. Combat.SetForm)
+	-- transformation / timed buff (see Combat.SetForm)
 	function ctx.Form(name: string, duration: number, mods: { [string]: any })
 		Combat.SetForm(char, name, duration, mods)
 	end
-	-- захват врага с катсценой (см. Combat.Grab)
+	-- grab an enemy with a cinematic (see Combat.Grab)
 	function ctx.Grab(target: Humanoid, duration: number, offset: CFrame?, cine: { [string]: any }?)
 		return Combat.Grab(ctx, target, duration, offset, cine)
 	end
-	-- ближайший враг перед героем (для захватов и добиваний)
+	-- nearest enemy in front of the hero (for grabs and finishers)
 	function ctx.TargetInFront(range: number, width: number?): Humanoid?
 		local cf = CFrame.lookAt(root.Position, root.Position + aim) * CFrame.new(0, 0, -range / 2)
 		local best, bestDist = nil, math.huge
@@ -171,18 +171,18 @@ local function runAbility(fn: (any) -> (), ctx: any, heroName: string, slot: str
 	task.spawn(function()
 		local ok, err = pcall(fn, ctx)
 		if not ok then
-			warn("Ошибка в навыке", heroName, slot, err)
+			warn("Ability error", heroName, slot, err)
 		end
 	end)
 end
 
 ---------------------------------------------------------------------
--- Нажатия от клиента
+-- Input from clients
 ---------------------------------------------------------------------
 local VALID = { M1 = true, Q = true, E = true, R = true }
 
 ActionRemote.OnServerEvent:Connect(function(player: Player, action: any, aimPos: any)
-	-- проверяем, что клиент прислал нормальные данные
+	-- make sure the client sent sane data
 	if type(action) ~= "string" or not VALID[action] then
 		return
 	end
@@ -200,23 +200,23 @@ ActionRemote.OnServerEvent:Connect(function(player: Player, action: any, aimPos:
 	end
 
 	if root.Anchored then
-		return -- в захвате ничего нельзя
+		return -- can't do anything while grabbed
 	end
 
 	local state = getState(player)
 	local t = os.clock()
-	-- небольшой запас на задержку интернета, чтобы быстрые удары не терялись
+	-- small leeway for network lag so fast inputs are not lost
 	if state.busyUntil - 0.05 > t then
 		return
 	end
 
-	-- направление прицела (только по горизонтали)
+	-- aim direction (horizontal only)
 	local flat = Vector3.new(aimPos.X - root.Position.X, 0, aimPos.Z - root.Position.Z)
 	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 	local aim = if flat.Magnitude > 0.1 then flat.Unit elseif look.Magnitude > 0.1 then look.Unit else Vector3.new(0, 0, -1)
 	local hero = Heroes[player:GetAttribute("Hero") or ""]
 
-	-- второе нажатие навыка (Recast): работает и во время перезарядки
+	-- second press (Recast): works even during the cooldown
 	if (action == "E" or action == "R") and hero and hero[action] and hero[action].Recast then
 		local rc = state.recast[action]
 		if rc and rc.Until >= t then
@@ -250,7 +250,7 @@ ActionRemote.OnServerEvent:Connect(function(player: Player, action: any, aimPos:
 		if not ability then
 			return
 		end
-		-- форма может ускорять перезарядку (Mods.CooldownMult = 0.6 — на 40% быстрее)
+		-- a form can speed up cooldowns (Mods.CooldownMult = 0.6 means 40% faster)
 		cooldown = ability.Cooldown * Combat.Mod(char, "CooldownMult", 1)
 		state.busyUntil = t + (ability.Lock or 0.3)
 		if ability.Anim then
@@ -259,7 +259,7 @@ ActionRemote.OnServerEvent:Connect(function(player: Player, action: any, aimPos:
 		local ctx = makeCtx(player, state, action, hero, char, root, hum, aim, aimPos)
 		state.cd[action] = t + cooldown
 		CooldownRemote:FireClient(player, action, cooldown)
-		-- второе нажатие открывается само (если навык не просит открыть его вручную)
+		-- the second press opens by itself (unless the ability opens it manually)
 		if ability.Recast and not ability.Recast.Manual then
 			ctx.OpenRecast()
 		end
@@ -272,7 +272,7 @@ ActionRemote.OnServerEvent:Connect(function(player: Player, action: any, aimPos:
 end)
 
 ---------------------------------------------------------------------
--- Игроки: статистика, смерти, убийства
+-- Players: stats, deaths, kills
 ---------------------------------------------------------------------
 local function onCharacter(player: Player, char: Model)
 	player:SetAttribute("InArena", false)
@@ -286,7 +286,7 @@ local function onCharacter(player: Player, char: Model)
 	hum.WalkSpeed = Config.BaseSpeed
 	hum.UseJumpPower = false
 	hum.JumpHeight = Config.BaseJump
-	hum.BreakJointsOnDeath = false -- при смерти не разваливаемся, а падаем куклой
+	hum.BreakJointsOnDeath = false -- on death, fall like a ragdoll instead of breaking apart
 	Lobby.ApplyHero(player, char)
 
 	hum.Died:Connect(function()
@@ -296,7 +296,7 @@ local function onCharacter(player: Player, char: Model)
 		end
 		local stats = player:FindFirstChild("leaderstats")
 		if stats then
-			(stats:FindFirstChild("Смерти") :: IntValue).Value += 1
+			(stats:FindFirstChild("Deaths") :: IntValue).Value += 1
 		end
 		local victimHero = player:GetAttribute("Hero")
 		local killerId = hum:GetAttribute("LastAttacker")
@@ -305,7 +305,7 @@ local function onCharacter(player: Player, char: Model)
 		if killer and killer ~= player and workspace:GetServerTimeNow() - lastTime < 10 then
 			local ks = killer:FindFirstChild("leaderstats")
 			if ks then
-				(ks:FindFirstChild("Убийства") :: IntValue).Value += 1
+				(ks:FindFirstChild("Kills") :: IntValue).Value += 1
 			end
 			NotifyRemote:FireAllClients("kill", killer.DisplayName, killer:GetAttribute("Hero"), player.DisplayName, victimHero)
 		else
@@ -318,10 +318,10 @@ local function onPlayer(player: Player)
 	local stats = Instance.new("Folder")
 	stats.Name = "leaderstats"
 	local kills = Instance.new("IntValue")
-	kills.Name = "Убийства"
+	kills.Name = "Kills"
 	kills.Parent = stats
 	local deaths = Instance.new("IntValue")
-	deaths.Name = "Смерти"
+	deaths.Name = "Deaths"
 	deaths.Parent = stats
 	stats.Parent = player
 
@@ -342,7 +342,7 @@ Players.PlayerRemoving:Connect(function(player)
 	states[player] = nil
 end)
 
--- Только в Studio: урон для проверки пассивок из тестов (в опубликованной игре этого нет)
+-- Studio only: debug hooks for testing passives (not in the published game)
 if game:GetService("RunService"):IsStudio() then
 	local dbg = Instance.new("BindableFunction")
 	dbg.Name = "DebugDamage"

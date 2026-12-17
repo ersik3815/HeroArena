@@ -1,7 +1,7 @@
--- Настройки игрока из меню «Настройки». Действуют, пока ты в игре.
+-- Player settings from the Settings menu. They last until you leave the game.
 
 return {
-	Shake = true, -- тряска экрана
-	DamageNumbers = true, -- цифры урона
-	Flashes = true, -- вспышки и чёрно-белый стоп-кадр при сильных ударах
+	Shake = true, -- screen shake
+	DamageNumbers = true, -- damage numbers
+	Flashes = true, -- flashes and black-and-white freeze frames on heavy hits
 }

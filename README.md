@@ -1,95 +1,78 @@
-# Арена Героев
+# Hero Arena
 
-Своя PvP-арена для игры с другом. Ты появляешься в лобби (небесный храм с сакурами). Подходишь к статуе героя и жмёшь **E**. Потом бежишь в портал и дерёшься на арене.
+A Roblox PvP arena for playing with a friend. You spawn in a sky-temple lobby, equip a hero at its statue (or in the **Heroes** menu), press **PLAY!** or run into the portal, and fight in the arena or the open fields around it.
 
-## Управление
+## Controls
 
-| Кнопка | Что делает |
+| Key | What it does |
 |---|---|
-| **E** у статуи или меню **Герои** | выбрать героя |
-| **В БОЙ!** или портал | попасть на арену |
-| **ЛКМ** | удар (каждый герой бьёт своим оружием). Кто первый попал — сбивает с ног: соперник лежит ~2 секунды, и пока лежит и ещё секунду после, по нему ничего не проходит. Удар сбивает и навык, который соперник в этот момент делает |
-| **Q** | рывок |
-| **E** | первый навык героя |
-| **R** | ульта (второй навык) |
-| **E/R ещё раз**, когда ромб светится золотом | вторая часть навыка |
-| **Лобби** (на арене) | вернуться в лобби (не посреди боя) |
-| **Настройки** | выключить тряску, цифры урона, вспышки |
+| **E** at a statue, or the **Heroes** menu | equip a hero |
+| **PLAY!** or the portal | go to the arena |
+| **LMB** | punch (each hero hits with their own weapon) |
+| **Q** | dash |
+| **E** | first ability |
+| **R** | ultimate |
+| **E/R again** while the diamond glows gold | second part of the ability |
+| **Lobby** (in the arena) | go back to the lobby (not mid-fight) |
+| **Settings** | turn off screen shake, damage numbers, flashes |
 
-## Герои
+**Melee rule:** whoever lands the first hit knocks the other player down. They lie on the ground for ~2 seconds, and while down (plus 1 second after getting up) nothing can damage them, so nobody can spam-combo. The hit also cancels the ability the victim was using.
 
-| Герой | E | R (ульта) |
-|---|---|---|
-| Денджи | Цепь (ещё раз — лететь по цепи) | Мясорубка (захват) |
-| Резе | Чека: превращение в бомбу | Бомбардировка (захват в воздухе) |
-| Гатс | Арсенал: ножи (ещё раз — пушка) | Доспех Берсерка (ещё раз — бешенство) |
-| Симон | Буры из земли (ещё раз — под землю) | Гига Дрилл Брейк |
-| Камина | Прыжок (ещё раз — пинок) | «Кто, по-твоему, я такой?!» |
+## Heroes
 
-У новых героев есть пассивки. Денджи лечится ударами и один раз за жизнь встаёт после смерти. Гатс и Камина бьют сильнее, когда у них мало ХП. У Симона копится шкала «Спираль».
+| Hero | E | R (ultimate) | Passive |
+|---|---|---|---|
+| Denji | Chain (press again: ride the chain) | Meat Grinder (grab) | Hits heal; once per life gets back up after dying |
 
-Арена открытая: невидимых стен нет, драться можно и в полях вокруг. Стены лежат в `ServerStorage → ArenaBoundsOff`. Чтобы вернуть их, перетащи их обратно в `Workspace → GameSpots → Bounds`.
+Coming next: Reze, Guts, Simon, Kamina (their lobby statues are already in the place).
 
-На арене стоят два манекена для тренировки. Если их 5 секунд не бить, здоровье восстанавливается. Если манекен отлетел, он сам возвращается на место.
+There are two training dummies in the arena. They refill their health after 5 seconds without being hit and walk back home if knocked away. The arena has no invisible walls; the old walls are kept in `ServerStorage → ArenaBoundsOff` if you ever want them back.
 
-## Как запустить у себя
+## Running it
 
-1. Открой `HeroArena.rbxl` в Roblox Studio.
-2. В папке проекта запусти `tools\rojo.exe serve`.
-3. В Studio во вкладке **Plugins** открой **Rojo** и нажми **Connect**. Код из папки `src` подтянется в игру.
-4. Нажми **Play**.
+1. Open `HeroArena.rbxl` in Roblox Studio.
+2. Get the code into Studio, either way:
+   - **Rojo:** run `tools\rojo.exe serve` in the project folder, then in Studio **Plugins → Rojo → Connect**.
+   - **Without Rojo:** `node tools\push.js` (needs Studio's MCP server enabled).
+3. Press **Play**.
 
-## Как поиграть с другом
+To test two players on one computer: in Studio's test-mode dropdown pick **Server & Clients**, set 2 clients, press **Play**.
 
-**Проверить вдвоём на одном компе.** В левой части верхней панели Studio есть меню режимов теста. Выбери там **Server & Clients** и поставь 2 клиента. Нажми **Play** (или F7): откроются два окна-игрока. Закрывается всё кнопкой **End Session**.
+## Working together (git)
 
-**Позвать друга по-настоящему:**
+The project lives on GitHub (private repo). Each person works on their own branch and opens a pull request, so every change can be reviewed before it lands in `main`.
 
-1. Сохрани игру в Roblox: **File → Publish to Roblox**. Если Studio предложит, кто может играть, выбери вариант только для тебя и приглашённых (**Playtest**), а не «для всех».
-2. Нажми кнопку **Collaborate** справа вверху в Studio.
-3. Открой вкладку **Early testers**, добавь друга и нажми **Save**.
-4. Друг получит уведомление в приложении Roblox. Ещё можно нажать **Copy link** и скинуть ему ссылку. Studio другу не нужен.
+- Before starting: `git pull`
+- When done: `git add -A`, `git commit -m "what you changed"`, `git push`
+- Don't edit the same file at the same time as someone else.
+- `HeroArena.rbxl` (the map) can't be merged: only one person changes the map at a time.
 
-Что нужно, чтобы это сработало:
-- вы с другом друзья в Roblox;
-- оба прошли проверку возраста (age check);
-- вы примерно одного возраста или Trusted Friends.
+## Where things are
 
-Roblox включает Early testers постепенно, поэтому вкладки может пока не быть. Тогда в том же окне **Collaborate** выдай другу право **Play**.
+- `src/shared/Heroes/`: **heroes**, one file each. `Denji.lua` is the full example (weapon, own hit look, second press, grab, passive).
+- `src/shared/Balance.lua`: **balance table**: damage and cooldowns of every hero and the melee rules.
+- `src/shared/Config.lua`: run speed, dash, sounds, fonts.
+- `src/shared/Anims.lua`: animation poses (punches, dash, getting hit, knockdown).
+- `src/server/Main.server.lua`: input, cooldowns, deaths and respawns.
+- `src/server/Combat.lua`: damage, projectiles, stuns, knockback, knockdowns, grabs, forms, ragdoll.
+- `src/server/Lobby.lua`: statues, portal, dummies, menu buttons.
+- `src/client/Controller.client.lua`: controls and reactions to server events.
+- `src/client/AnimPlayer.lua`: plays the animations.
+- `src/client/Effects.lua`: fire, lightning, slashes, screen shake, flashes.
+- `src/client/HUD.lua`: the whole interface.
+- `src/client/Settings.lua`: player settings (shake, damage numbers, flashes).
+- `tools/push.js`: pushes `src` into the open Studio without Rojo.
+- `tools/check-lua.js`: checks that `.lua` files compile (`node tools\check-lua.js file.lua`).
+- The map (lobby and arena) and the hero statues live in `HeroArena.rbxl`; statues are in `ReplicatedStorage → HeroStatues`.
 
-После изменений в коде опубликуй игру заново (**File → Publish to Roblox**), иначе у друга будет старая версия.
+## Adding a hero
 
-## Где что лежит
-
-- `src/shared/Heroes/`: **герои**, по одному файлу на каждого.
-- `src/shared/Balance.lua`: **таблица баланса** — урон и перезарядки всех героев и правила рукопашки.
-- `src/shared/Config.lua`: скорость бега, рывок, звуки, шрифты.
-- `src/shared/Anims.lua`: позы для анимаций (удары, рывок, навыки, реакции на удар).
-- `src/server/Main.server.lua`: нажатия кнопок, перезарядки, смерть и возрождение.
-- `src/server/Combat.lua`: урон, снаряды, оглушение, отбрасывание, рэгдолл.
-- `src/server/Lobby.lua`: статуи, портал, манекены.
-- `src/client/Controller.client.lua`: кнопки и реакции на события сервера.
-- `src/client/AnimPlayer.lua`: проигрывает анимации.
-- `src/client/Effects.lua`: огонь, молнии, лёд, тряска экрана, вспышки.
-- `src/client/HUD.lua`: весь интерфейс.
-- `src/client/Settings.lua`: настройки игрока (тряска, цифры урона, вспышки).
-- `tools/push.js`: заливает код из `src` прямо в открытый Studio, если Rojo не подключён (`node tools\push.js`).
-- `tools/check-lua.js`: проверяет, что файлы `.lua` без ошибок (`node tools\check-lua.js файл.lua`).
-- Карта (лобби и арена) и статуи героев лежат в самом `HeroArena.rbxl`. Статуи хранятся в `ReplicatedStorage → HeroStatues`.
-
-## Как добавить героя
-
-1. Скопируй любой файл из `src/shared/Heroes/`, например `Denji.lua`, и переименуй копию. Денджи — самый полный пример: в нём есть оружие, свой удар, повторное нажатие, захват и пассивка.
-2. Поменяй в копии:
-   - `Id`: латиницей, не как у других;
-   - `Name`, `Order` (место в лобби), `Color`, `Description`;
-   - `Props`: оружие и детали на персонаже;
-   - `M1`: как выглядит удар на ЛКМ (анимация и эффект; урон и перезарядка — в `Balance.lua`);
-   - навыки `E` и `R`: название, иконку, перезарядку, анимацию и что навык делает;
-   - `Recast` внутри навыка: что будет при втором нажатии;
-   - `Passive`: пассивка;
-   - `Anims` и `FX`: свои анимации и как всё выглядит;
-   - цифры героя (урон, перезарядки) допиши в `src/shared/Balance.lua`, как у Денджи.
-3. Статуя: положи модель с таким же именем, как `Name` героя, в `ReplicatedStorage → HeroStatues`. Если модели нет, вместо статуи будет светящийся кристалл.
-
-Или просто напиши Claude: «добавь героя …» и опиши, что он умеет.
+1. Copy `src/shared/Heroes/Denji.lua` and rename it.
+2. Change `Id` (unique, Latin letters), `Name`, `Order` (place in the lobby), `Color`, `Description`, then:
+   - `Props`: weapons and gear on the character;
+   - `M1`: how the LMB hit looks (animation and effect);
+   - `E` and `R`: name, icon, animation and what the ability does; `Recast` inside an ability is its second press;
+   - `Passive`: the passive;
+   - `Anims` and `FX`: the hero's animations and how everything looks.
+3. Add the hero's numbers (damage, cooldowns) to `src/shared/Balance.lua`, like Denji's.
+4. Statue: put a model named exactly like the hero's `Name` into `ReplicatedStorage → HeroStatues`. Without one, a glowing crystal stands in.
