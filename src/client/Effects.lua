@@ -488,6 +488,7 @@ end
 -- Big effects
 ---------------------------------------------------------------------
 function Effects.Explosion(pos: Vector3, color: Color3, color2: Color3, size: number)
+	Effects.Burst("HeavyHit", pos, math.clamp(size / 12, 0.8, 2.5))
 	Effects.Sphere(pos, size * 0.2, size, color2, 0.3, 0)
 	Effects.Sphere(pos, size * 0.3, size * 1.25, color, 0.45, 0.35)
 	Effects.Emit(pos, "Fire", math.floor(size * 1.5), {
@@ -717,15 +718,34 @@ function Effects.IceBlock(char: Model, color: Color3, duration: number)
 end
 
 -- Hit spark
-function Effects.Impact(pos: Vector3, color: Color3?, heavy: boolean?)
+-- Artist-made burst from ReplicatedStorage.VFX (Hit / HeavyHit / SlashHit):
+-- clones its particle emitters at a point and emits each one EmitCount times.
+local vfxLib: Instance? = ReplicatedStorage:WaitForChild("VFX", 10)
+function Effects.Burst(name: string, at: Vector3, scale: number?)
+	local src = vfxLib and vfxLib:FindFirstChild(name)
+	if not src then
+		return
+	end
+	local att = Instance.new("Attachment")
+	att.Parent = holderAt(at, 2)
+	for _, e in src:GetChildren() do
+		if e:IsA("ParticleEmitter") then
+			local c = e:Clone()
+			if scale and scale ~= 1 then
+				c.Size = scaleNS(c.Size, scale)
+			end
+			c.Parent = att
+			c:Emit(c:GetAttribute("EmitCount") or 5)
+		end
+	end
+end
+
+-- Hit spark: an anime-style star burst, heavier on knockdowns
+function Effects.Impact(pos: Vector3, color: Color3?, heavy: boolean?, slash: boolean?)
 	local c = color or WHITE
-	Effects.Sphere(pos, 0.5, if heavy then 7 else 3.5, WHITE, if heavy then 0.18 else 0.12, 0)
-	Effects.Emit(pos, "Spark", if heavy then 26 else 10, {
-		Color = ColorSequence.new(WHITE, c),
-		Speed = NumberRange.new(if heavy then 30 else 18, if heavy then 55 else 32),
-	})
+	Effects.Burst(if slash then "SlashHit" elseif heavy then "HeavyHit" else "Hit", pos, if heavy then 1.2 else 1)
+	Effects.Light(pos, c, if heavy then 16 else 10, if heavy then 4 else 2.5, 0.12)
 	if heavy then
-		Effects.Emit(pos, "Shock", 1, { Color = ColorSequence.new(c), Scale = 0.6 })
 		Effects.Ring(pos, 1, 9, c, 0.3, 0.5, 0.3)
 	end
 end

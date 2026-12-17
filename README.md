@@ -58,7 +58,7 @@ The project lives on GitHub (private repo). Each person works on their own branc
 - `src/server/Lobby.lua`: statues, portal, dummies, menu buttons.
 - `src/client/Controller.client.lua`: controls and reactions to server events.
 - `src/client/AnimPlayer.lua`: plays the animations.
-- `src/client/Effects.lua`: fire, lightning, slashes, screen shake, flashes.
+- `src/client/Effects.lua`: fire, lightning, slashes, screen shake, flashes. `Effects.Burst(name, pos, scale)` plays an artist-made particle burst from `ReplicatedStorage → VFX` (`Hit`, `HeavyHit`, `SlashHit`; taken from the Creator Store "Anime VFX Pack" 13295712552 with all its scripts removed). A hero with `M1.Slash = true` gets the slash burst on its hits.
 - `src/client/HUD.lua`: the whole interface.
 - `src/client/Settings.lua`: player settings (shake, damage numbers, flashes).
 - `tools/push.js`: pushes `src` into the open Studio without Rojo.

@@ -464,7 +464,8 @@ function FX.Hit(d)
 			contact += toward.Unit * 1.2
 		end
 	end
-	Effects.Impact(contact, d.Color or Color3.fromRGB(255, 236, 160), heavy)
+	local aHero = heroOf(attacker)
+	Effects.Impact(contact, d.Color or Color3.fromRGB(255, 236, 160), heavy, aHero and aHero.M1 and aHero.M1.Slash)
 
 	local mine = attacker ~= nil and attacker == me
 	local hurtMe = victim ~= nil and victim == me

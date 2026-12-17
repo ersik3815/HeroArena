@@ -358,6 +358,7 @@ return {
 	-- LMB: both saws crossing in an X (damage and cooldown are in Balance.lua)
 	M1 = {
 		Name = "Saws",
+		Slash = true, -- weapon hits use the slash burst
 		Anim = "DenjiSaw3",
 		Color = COLOR,
 	},
