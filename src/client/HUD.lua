@@ -1,8 +1,8 @@
 -- HUD: the whole game interface.
 -- Lobby: title, card of the picked hero with its 3D statue, "Equipped: ..." and the PLAY button.
 -- Arena: bottom-left health and the M1 / Q / E / R ability diamonds, combo counter.
--- Everywhere: menu tiles (Heroes / Lobby / Settings), ping, kill feed, big notices,
--- ultimate banner, death screen, the pick button at statues.
+-- Everywhere: menu tiles (Heroes / Lobby / Emotes / Settings), ping, kill counter, kill feed,
+-- emote wheel (B), big notices, ultimate banner, death screen, the pick button at statues.
 -- Overhead health bars are the default Roblox ones.
 --
 -- Everything is designed for a 1080-pixel-tall screen and scaled to any screen.
@@ -16,6 +16,7 @@ local GuiService = game:GetService("GuiService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Settings = require(script.Parent:WaitForChild("Settings"))
+local Emotes = require(script.Parent:WaitForChild("Emotes"))
 local F = Config.Fonts
 
 local player = Players.LocalPlayer
@@ -1193,7 +1194,14 @@ end)
 local lobbyTile = tile("Lobby", "Lobby", "🏠", Color3.fromRGB(225, 70, 70), 1, function()
 	menu("lobby")
 end)
-tile("Settings", "Settings", "⚙️", Color3.fromRGB(140, 80, 230), 2, function()
+local emotesTile = tile("Emotes", "Emotes", "💃", Color3.fromRGB(230, 80, 160), 2, function()
+	HUD.ToggleEmotes()
+end)
+local emotesKey = keyBadge("B", GOLD, 30)
+emotesKey.AnchorPoint = Vector2.new(1, 0)
+emotesKey.Position = UDim2.new(1, 8, 0, -8)
+emotesKey.Parent = emotesTile
+tile("Settings", "Settings", "⚙️", Color3.fromRGB(140, 80, 230), 3, function()
 	togglePanel(settingsPanel)
 end)
 heroesTile.Visible = false
@@ -1241,6 +1249,329 @@ task.spawn(function()
 		task.wait(1)
 	end
 end)
+
+---------------------------------------------------------------------
+-- Kill counter at the top right: your kills, pops on every new one
+---------------------------------------------------------------------
+local killPill = new("Frame", {
+	Name = "Kills",
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -12, 0, 12),
+	Size = UDim2.fromOffset(0, 48),
+	AutomaticSize = Enum.AutomaticSize.X,
+	BackgroundColor3 = Color3.fromRGB(12, 12, 20),
+	BackgroundTransparency = 0.3,
+	ZIndex = 2,
+	Parent = root,
+}, {
+	corner(24),
+	padding(18),
+	border(GOLD, 2, 0.5),
+	new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, 10),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}),
+})
+local killScale = new("UIScale", { Parent = killPill })
+label({
+	LayoutOrder = 1,
+	Size = UDim2.fromOffset(0, 48),
+	AutomaticSize = Enum.AutomaticSize.X,
+	FontFace = F.Body,
+	TextSize = 26,
+	Text = "💀",
+	Parent = killPill,
+})
+label({
+	LayoutOrder = 2,
+	Size = UDim2.fromOffset(0, 48),
+	AutomaticSize = Enum.AutomaticSize.X,
+	FontFace = F.Title,
+	TextSize = 22,
+	Text = "KILLS",
+	TextColor3 = Color3.fromRGB(255, 236, 200),
+	Parent = killPill,
+}, { stroke(INK, 2.5) })
+local killNum = label({
+	LayoutOrder = 3,
+	Size = UDim2.fromOffset(0, 48),
+	AutomaticSize = Enum.AutomaticSize.X,
+	FontFace = F.Title,
+	TextSize = 34,
+	Text = "0",
+	Parent = killPill,
+}, { stroke(INK, 3) })
+local KILL_SEQ = ColorSequence.new(WHITE, GOLD)
+local KILL_FLASH = ColorSequence.new(WHITE, Color3.fromRGB(255, 110, 90))
+local killGrad = new("UIGradient", { Rotation = 90, Color = KILL_SEQ, Parent = killNum })
+
+-- in the top bar row, on the right (the ping sits on the left)
+local function placeKills()
+	local inset = GuiService.TopbarInset
+	local s = rootScale.Scale
+	if inset.Width > 0 then
+		local y = inset.Min.Y + (inset.Height - 48 * s) / 2
+		killPill.Position = UDim2.fromOffset((inset.Max.X - 8) / s, math.max(y, 4) / s)
+	else
+		killPill.Position = UDim2.new(1, -12, 0, 12)
+	end
+end
+GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeKills)
+rootScale:GetPropertyChangedSignal("Scale"):Connect(placeKills)
+placeKills()
+
+local killToken = 0
+local function setKills(n: number, fresh: boolean)
+	killNum.Text = tostring(n)
+	if not fresh then
+		return
+	end
+	killToken += 1
+	local my = killToken
+	pop(killScale, 1.45, 0.4)
+	killGrad.Color = KILL_FLASH
+	task.delay(0.45, function()
+		if my == killToken then
+			killGrad.Color = KILL_SEQ
+		end
+	end)
+	-- "+1" drops out of the counter and fades
+	local plusStroke = stroke(INK, 3)
+	local plus = label({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = killPill.Position + UDim2.fromOffset(-14, 40),
+		Size = UDim2.fromOffset(90, 44),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		FontFace = F.Comic,
+		TextSize = 44,
+		Text = "+1",
+		ZIndex = 3,
+		Parent = root,
+	}, { plusStroke, gradient(WHITE, GOLD) })
+	tween(plus, 0.9, { Position = plus.Position + UDim2.fromOffset(0, 36), TextTransparency = 1 })
+	tween(plusStroke, 0.9, { Transparency = 1 })
+	task.delay(0.95, function()
+		plus:Destroy()
+	end)
+end
+task.spawn(function()
+	local stats = player:WaitForChild("leaderstats")
+	local kills = stats:WaitForChild("Kills") :: IntValue
+	local last = kills.Value
+	setKills(last, false)
+	kills.Changed:Connect(function(v: number)
+		setKills(v, v > last)
+		last = v
+	end)
+end)
+
+---------------------------------------------------------------------
+-- Emote wheel (B): emotes around a circle, the picked one in the middle
+---------------------------------------------------------------------
+local WHEEL_R = 205 -- from the wheel's center to each emote
+local wheel = new("Frame", {
+	Name = "EmoteWheel",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(600, 600),
+	BackgroundColor3 = PANEL,
+	BackgroundTransparency = 0.35,
+	Visible = false,
+	ZIndex = 25,
+	Parent = overLayer,
+}, { corner(), border(GOLD, 2, 0.5) })
+local wheelScale = new("UIScale", { Parent = wheel })
+
+local hub = new("Frame", {
+	Name = "Hub",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(220, 220),
+	BackgroundColor3 = INK,
+	BackgroundTransparency = 0.1,
+	Parent = wheel,
+}, { corner(), border(GOLD, 3, 0.2) })
+local hubScale = new("UIScale", { Parent = hub })
+local hubIcon = label({
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 24),
+	Size = UDim2.fromOffset(120, 74),
+	FontFace = F.Body,
+	TextSize = 62,
+	Parent = hub,
+})
+local hubTitle = label({
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 100),
+	Size = UDim2.fromOffset(200, 40),
+	FontFace = F.Title,
+	TextSize = 30,
+	Parent = hub,
+}, { stroke(INK, 3) })
+local hubGrad = new("UIGradient", { Rotation = 90, Parent = hubTitle })
+local hubSub = label({
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 142),
+	Size = UDim2.fromOffset(190, 44),
+	TextSize = 18,
+	TextWrapped = true,
+	TextColor3 = SOFT,
+	Parent = hub,
+})
+
+local function setHub(icon: string, title: string, sub: string, color: Color3?)
+	hubIcon.Text = icon
+	hubTitle.Text = title
+	hubSub.Text = sub
+	hubGrad.Color = ColorSequence.new(WHITE, color or GOLD)
+end
+local function resetHub()
+	setHub("😎", "EMOTES", "Click one or press 1-8\nB to close")
+end
+resetHub()
+
+local wheelOpen = false
+local wheelToken = 0
+local slotScales: { UIScale } = {}
+
+local function closeWheel()
+	if not wheelOpen then
+		return
+	end
+	wheelOpen = false
+	wheelToken += 1
+	local my = wheelToken
+	tween(wheelScale, 0.12, { Scale = 0.6 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	task.delay(0.12, function()
+		if my == wheelToken then
+			wheel.Visible = false
+		end
+	end)
+end
+
+local function openWheel()
+	if wheelOpen then
+		return
+	end
+	wheelOpen = true
+	wheelToken += 1
+	local my = wheelToken
+	resetHub()
+	wheel.Visible = true
+	pop(wheelScale, 0.6, 0.28)
+	for i, sc in slotScales do
+		sc.Scale = 0
+		task.delay(0.025 * i, function()
+			if my == wheelToken then
+				tween(sc, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+			end
+		end)
+	end
+end
+
+local WHY: { [string]: { string } } = {
+	moving = { "STAND STILL!", "Stop moving, then pick again" },
+	busy = { "NOT NOW!", "You can't emote right now" },
+}
+local function pickEmote(i: number)
+	local e = Emotes.List[i]
+	if not e or not wheelOpen then
+		return
+	end
+	local ok, why = Emotes.Play(e)
+	if ok then
+		closeWheel()
+	else
+		local text = WHY[why or "busy"] or WHY.busy
+		setHub("✋", text[1], text[2], PINK)
+		pop(hubScale, 1.15, 0.25)
+	end
+end
+
+for i, e in Emotes.List do
+	local a = math.rad(-90 + (i - 1) * 360 / #Emotes.List)
+	local dir = Vector2.new(math.cos(a), math.sin(a))
+	local b = new("TextButton", {
+		Name = e.Id,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, dir.X * WHEEL_R, 0.5, dir.Y * WHEEL_R),
+		Size = UDim2.fromOffset(134, 134),
+		BackgroundColor3 = WHITE,
+		AutoButtonColor = false,
+		Text = "",
+		Parent = wheel,
+	}, { corner(), border(INK, 3) })
+	new("UIGradient", {
+		Rotation = 90,
+		Color = ColorSequence.new(e.Color:Lerp(WHITE, 0.15), e.Color:Lerp(Color3.new(0, 0, 0), 0.5)),
+		Parent = b,
+	})
+	new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -12, 1, -12),
+		BackgroundTransparency = 1,
+		Parent = b,
+	}, { corner(), border(WHITE, 2, 0.6) })
+	label({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.42),
+		Size = UDim2.fromOffset(80, 64),
+		FontFace = F.Body,
+		TextSize = 52,
+		Text = e.Icon,
+		Parent = b,
+	})
+	label({
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -16),
+		Size = UDim2.fromOffset(112, 26),
+		FontFace = F.Title,
+		TextSize = 21,
+		Text = Config.Upper(e.Name),
+		Parent = b,
+	}, { stroke(INK, 3) })
+	-- number key on the top-left rim, clear of the name
+	local kb = keyBadge(tostring(i), GOLD, 32)
+	kb.AnchorPoint = Vector2.new(0.5, 0.5)
+	kb.Position = UDim2.fromScale(0.15, 0.15)
+	kb.Parent = b
+	local sc = new("UIScale", { Parent = b })
+	table.insert(slotScales, sc)
+	b.MouseEnter:Connect(function()
+		tween(sc, 0.12, { Scale = 1.12 })
+		setHub(e.Icon, Config.Upper(e.Name), "Click to play", e.Color:Lerp(WHITE, 0.25))
+	end)
+	b.MouseLeave:Connect(function()
+		tween(sc, 0.12, { Scale = 1 })
+		resetHub()
+	end)
+	b.Activated:Connect(function()
+		pickEmote(i)
+	end)
+end
+
+function HUD.ToggleEmotes()
+	if wheelOpen then
+		closeWheel()
+	else
+		openWheel()
+	end
+end
+
+function HUD.CloseEmotes()
+	closeWheel()
+end
+
+function HUD.EmotesOpen(): boolean
+	return wheelOpen
+end
+
+function HUD.PickEmote(i: number)
+	pickEmote(i)
+end
 
 ---------------------------------------------------------------------
 -- ARENA: combo counter
@@ -1803,6 +2134,7 @@ function HUD.CutIn(hero: any, ability: any)
 end
 
 function HUD.ShowDeath(seconds: number)
+	closeWheel()
 	deathToken += 1
 	local my = deathToken
 	death.Visible = true

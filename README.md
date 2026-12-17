@@ -14,6 +14,7 @@ A Roblox PvP arena for playing with a friend. You spawn in a sky-temple lobby, e
 | **R** | ultimate |
 | **E/R again** while the diamond glows gold | second part of the ability |
 | **Lobby** (in the arena) | go back to the lobby (not mid-fight) |
+| **B**, or the **Emotes** tile | emote wheel: click an emote or press 1-8 (stand still; moving or attacking stops it) |
 | **Settings** | turn off screen shake, damage numbers, flashes |
 
 **Melee rule:** whoever lands the first hit knocks the other player down. They lie on the ground for ~2 seconds, and while down (plus 1 second after getting up) nothing can damage them, so nobody can spam-combo. The hit also cancels the ability the victim was using.
@@ -58,6 +59,7 @@ The project lives on GitHub (private repo). Each person works on their own branc
 - `src/server/Lobby.lua`: statues, portal, dummies, menu buttons.
 - `src/client/Controller.client.lua`: controls and reactions to server events.
 - `src/client/AnimPlayer.lua`: plays the animations.
+- `src/client/Emotes.lua`: the emote list and playing Roblox’s default R15 emotes on your character. The kill counter (top right) and the wheel are drawn in `HUD.lua`.
 - `src/client/Effects.lua`: fire, lightning, slashes, screen shake, flashes. `Effects.Burst(name, pos, scale)` plays an artist-made particle burst from `ReplicatedStorage → VFX` (`Hit`, `HeavyHit`, `SlashHit`; taken from the Creator Store "Anime VFX Pack" 13295712552 with all its scripts removed). A hero with `M1.Slash = true` gets the slash burst on its hits.
 - `src/client/HUD.lua`: the whole interface.
 - `src/client/Settings.lua`: player settings (shake, damage numbers, flashes).

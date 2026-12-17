@@ -18,6 +18,7 @@ local Balance = require(Shared:WaitForChild("Balance"))
 local AnimPlayer = require(script.Parent:WaitForChild("AnimPlayer"))
 local Effects = require(script.Parent:WaitForChild("Effects"))
 local HUD = require(script.Parent:WaitForChild("HUD"))
+local Emotes = require(script.Parent:WaitForChild("Emotes"))
 
 Effects.Anim = AnimPlayer
 local S = Config.Sounds
@@ -319,15 +320,26 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then
 		return
 	end
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+	local key = input.KeyCode
+	local m1 = input.UserInputType == Enum.UserInputType.MouseButton1
+	if m1 or key == Enum.KeyCode.Q or key == Enum.KeyCode.E or key == Enum.KeyCode.R then
+		-- fighting stops the emote and closes the wheel
+		Emotes.Stop()
+		HUD.CloseEmotes()
+	end
+	if m1 then
 		holdingM1 = true
 		tryM1()
-	elseif input.KeyCode == Enum.KeyCode.Q then
+	elseif key == Enum.KeyCode.Q then
 		tryDash()
-	elseif input.KeyCode == Enum.KeyCode.E then
+	elseif key == Enum.KeyCode.E then
 		tryAbility("E")
-	elseif input.KeyCode == Enum.KeyCode.R then
+	elseif key == Enum.KeyCode.R then
 		tryAbility("R")
+	elseif key == Enum.KeyCode.B then
+		HUD.ToggleEmotes()
+	elseif HUD.EmotesOpen() and key.Value >= Enum.KeyCode.One.Value and key.Value <= Enum.KeyCode.Nine.Value then
+		HUD.PickEmote(key.Value - Enum.KeyCode.One.Value + 1)
 	end
 end)
 
