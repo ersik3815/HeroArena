@@ -68,7 +68,6 @@ local root: BasePart? = nil
 local cd: { [string]: number } = { M1 = 0, Q = 0, E = 0, R = 0 }
 local recastUntil: { [string]: number } = { E = 0, R = 0 } -- until when an ability can be pressed a second time
 local busyUntil = 0
-local combo, lastM1 = 0, 0
 local faceUntil = 0
 local holdingM1 = false
 local BASE_FOV = 70
@@ -461,7 +460,6 @@ local function onCharacter(c: Model)
 	root = c:WaitForChild("HumanoidRootPart") :: BasePart
 	cd = { M1 = 0, Q = 0, E = 0, R = 0 }
 	busyUntil = 0
-	combo = 0
 	faceUntil = 0
 	HUD.HideDeath()
 	HUD.WatchCharacter(c)
@@ -503,7 +501,11 @@ if player.Character then
 end
 
 local function updateMode()
-	HUD.SetMode(if player:GetAttribute("InArena") then "arena" else "lobby")
+	local inArena = player:GetAttribute("InArena")
+	if not inArena then
+		holdingM1 = false
+	end
+	HUD.SetMode(if inArena then "arena" else "lobby")
 end
 player:GetAttributeChangedSignal("InArena"):Connect(updateMode)
 updateMode()
@@ -638,6 +640,8 @@ function FX.Proj(d)
 		Effects.StartProjectile(d.Id, visual, d)
 	end
 end
+
+FX.ProjTurn = Effects.RedirectProjectile
 
 function FX.ProjEnd(d)
 	local p = Effects.EndProjectile(d.Id)
@@ -784,11 +788,11 @@ NotifyRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c: any
 	elseif kind == "select" then
 		local hero = Heroes[a]
 		if hero then
-			HUD.Notice(Config.Upper(hero.Name), "Hero equipped! Press PLAY or run into the portal  ⚔", hero.Color)
+			HUD.Notice(Config.Upper(hero.Name), "Press PLAY or enter the portal", hero.Color)
 		end
 	elseif kind == "arena" then
 		HUD.SetMode("arena")
-		HUD.Notice("FIGHT!", "LMB = punch   •   Q = dash   •   E and R = abilities")
+		HUD.Notice("FIGHT!", "LMB   Attack      Q   Dash      E   Skill      R   Ultimate")
 		Effects.ScreenFlash(WHITE, 0.15, 0.7)
 		fovPunch(16, 0.8)
 	elseif kind == "kill" then
@@ -799,7 +803,21 @@ NotifyRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c: any
 	end
 end)
 
-CooldownRemote.OnClientEvent:Connect(function(action: string, duration: number, recastWindow: number?, recastName: string?)
+CooldownRemote.OnClientEvent:Connect(function(action: string, duration: number | { [string]: number },
+	recastWindow: number?, recastName: string?, recastEnd: number?)
+	if action == "Sync" and type(duration) == "table" then
+		local now = os.clock()
+		busyUntil = 0
+		recastUntil.E, recastUntil.R = 0, 0
+		HUD.ResetCooldowns()
+		for slot, left in duration do
+			cd[slot] = now + left
+			if left > 0 then
+				HUD.SetCooldown(slot, left)
+			end
+		end
+		return
+	end
 	if type(action) ~= "string" or type(duration) ~= "number" then
 		return
 	end
@@ -811,6 +829,9 @@ CooldownRemote.OnClientEvent:Connect(function(action: string, duration: number, 
 	HUD.SyncCooldown(action, duration)
 	-- second press opened (window > 0) or closed (0)
 	if type(recastWindow) == "number" then
+		if recastEnd then
+			recastWindow = math.max(0, recastEnd - workspace:GetServerTimeNow())
+		end
 		recastUntil[action] = if recastWindow > 0 then os.clock() + recastWindow else 0
 		HUD.SetRecast(action, recastWindow, recastName)
 	end

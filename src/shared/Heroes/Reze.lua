@@ -57,24 +57,6 @@ local function inBombForm(char: Instance?): boolean
 	return char ~= nil and char:GetAttribute("FormName") == FORM
 end
 
--- nearest enemy within range inside a cone around the aim (for the homing bomb)
-local function pickTarget(ctx: any, range: number, coneDeg: number): BasePart?
-	local best, bestAngle = nil, math.rad(coneDeg) / 2
-	for _, hum in ctx.Combat.HitRadius(ctx.Root.Position, range, ctx.Character) do
-		local r = (hum.Parent :: Model):FindFirstChild("HumanoidRootPart") :: BasePart?
-		if r then
-			local to = (r.Position - ctx.Root.Position) * Vector3.new(1, 0, 1)
-			if to.Magnitude > 0.1 then
-				local angle = math.acos(math.clamp(to.Unit:Dot(ctx.Aim), -1, 1))
-				if angle < bestAngle then
-					best, bestAngle = r, angle
-				end
-			end
-		end
-	end
-	return best
-end
-
 -- bomb head with a lit fuse (built on the server, removed when the form ends)
 local function buildBombHead(C: any, char: Model)
 	local head = char:FindFirstChild("Head") :: BasePart?
@@ -147,7 +129,7 @@ return {
 		Cooldown = B.E.Cooldown,
 		Anim = "RezePin",
 		Lock = 0.45,
-		Description = "Pulls the pin: blows up around her and becomes a bomb for a while",
+		Description = "Blast nearby enemies and enter Bomb form for stronger hits and faster dashes.",
 		Run = function(ctx)
 			local C = ctx.Combat
 			task.wait(0.28)
@@ -179,7 +161,7 @@ return {
 		Anim = "Throw",
 		Lock = 0.5,
 		Ultimate = true,
-		Description = "A bomb flies at the nearest enemy; she chases them into the sky with explosions",
+		Description = "Fire a homing bomb at the closest enemy ahead. A hit starts an aerial barrage.",
 		Run = function(ctx)
 			local C = ctx.Combat
 			task.wait(0.2)
@@ -187,15 +169,18 @@ return {
 				return
 			end
 			local origin = ctx.Root.Position + ctx.Aim * 2.5 + Vector3.new(0, 1.2, 0)
-			local target = pickTarget(ctx, 60, 60)
-			local dir = if target then (target.Position - origin).Unit else ctx.Aim
+			local target = C.NearestInCone(ctx, B.R.LockRange, B.R.Cone)
+			local delta = target and (target.Position - origin)
+			local dir = if delta and delta.Magnitude > 0 then delta.Unit else ctx.Aim
 			C.Projectile(ctx, {
 				Visual = "Bomb",
 				Origin = origin,
 				Direction = dir,
-				Speed = 115,
-				Range = 70,
-				Radius = 2.2,
+				Target = target,
+				TurnRate = B.R.TurnRate,
+				Speed = B.R.Speed,
+				Range = B.R.Range,
+				Radius = B.R.Radius,
 				OnHit = function(hum: Humanoid)
 					if not C.Damage(ctx.Player, hum, B.R.Bomb, { Color = BLAST }) then
 						return

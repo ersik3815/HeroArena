@@ -248,7 +248,7 @@ return {
 
 	Passive = {
 		Name = "The Brand",
-		Description = "The less health he has, the harder he hits (up to +50% when almost dead)",
+		Description = "Damage rises as health drops.",
 		DamageMult = function(char: Model, _C: any): number
 			local hum = char:FindFirstChildOfClass("Humanoid")
 			if not hum or hum.MaxHealth <= 0 then
@@ -265,7 +265,7 @@ return {
 		Cooldown = B.E.Cooldown,
 		Anim = "GutsThrow",
 		Lock = 0.3,
-		Description = "A fan of throwing knives. Press E again: point-blank arm cannon that throws Guts back",
+		Description = "Throw three knives. Press E again for a close-range blast with recoil.",
 		Run = function(ctx)
 			local C = ctx.Combat
 			task.wait(0.15)
@@ -287,9 +287,11 @@ return {
 					end,
 				})
 			end
+			ctx.OpenRecast(B.E.Window)
 		end,
 		Recast = {
 			Name = "Arm Cannon",
+			Manual = true,
 			Window = B.E.Window,
 			Lock = 0.5,
 			Anim = "GutsCannon",
@@ -324,7 +326,7 @@ return {
 		Anim = "GutsArmor",
 		Lock = 0.7,
 		Ultimate = true,
-		Description = "Black armor: hits harder and faster, can't be knocked down. Press R again for an 8-hit Frenzy. Costs health when it ends",
+		Description = "Resist knockdowns and hit harder. R again unleashes Frenzy. Armor costs HP on exit.",
 		Run = function(ctx)
 			local C = ctx.Combat
 			local char = ctx.Character
@@ -347,10 +349,12 @@ return {
 					end
 				end,
 			})
+			ctx.OpenRecast(B.R.Time)
 			buildArmor(C, char)
 		end,
 		Recast = {
 			Name = "Frenzy",
+			Manual = true,
 			Window = B.R.Time,
 			Lock = 1.75,
 			Anim = "GutsFrenzy",
@@ -362,7 +366,7 @@ return {
 				end
 				for i = 1, 8 do
 					task.wait(if i == 1 then 0.05 else 0.2)
-					if not ctx.Character.Parent or ctx.Humanoid.Health <= 0 then
+					if not ctx.CanContinue() then
 						return
 					end
 					C.HeroFX(ctx, "FrenzySlash", { Char = ctx.Character, Index = i })

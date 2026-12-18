@@ -10,6 +10,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Ragdoll = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ragdoll"))
 
+local Rules = require(ReplicatedStorage.Shared.Balance).Arena
+
 local Combat = {}
 
 local FXRemote: RemoteEvent? = nil
@@ -291,31 +293,53 @@ function Combat.HeroOf(char: Instance?): any
 	return char and Heroes[char:GetAttribute("Hero") or ""]
 end
 
+-- Damage, target locks and grabs respect the same immunity rules.
+function Combat.CanTarget(hum: Humanoid): boolean
+	local char = hum.Parent :: Model?
+	if not char or hum.Health <= 0 or char:FindFirstChildOfClass("ForceField") or Combat.IsProtected(hum) then
+		return false
+	end
+	local player = Players:GetPlayerFromCharacter(char)
+	return not player or player:GetAttribute("InArena") == true
+end
+
+-- Aim limits eligibility. Distance decides between eligible targets.
+function Combat.NearestInCone(ctx: any, range: number, coneDeg: number): BasePart?
+	local best, distance = nil, math.huge
+	local minDot = math.cos(math.rad(coneDeg) / 2)
+	for _, hum in Combat.HitRadius(ctx.Root.Position, range, ctx.Character) do
+		local r = (hum.Parent :: Model):FindFirstChild("HumanoidRootPart") :: BasePart?
+		if r and Combat.CanTarget(hum) then
+			local delta = r.Position - ctx.Root.Position
+			local flat = delta * Vector3.new(1, 0, 1)
+			if flat.Magnitude > 0 and flat.Unit:Dot(ctx.Aim) >= minDot
+				and delta.Magnitude <= range and delta.Magnitude < distance then
+				best, distance = r, delta.Magnitude
+			end
+		end
+	end
+	return best
+end
+
 -- Deals damage. Returns true if it landed.
 -- Applies hero passives (Passive.DamageMult / OnDealt / OnLethal) and forms (Mods).
 function Combat.Damage(attacker: Player?, hum: Humanoid, amount: number, opts: DamageOptions?): boolean
 	local o: DamageOptions = opts or {}
-	if hum.Health <= 0 then
+	if not Combat.CanTarget(hum) then
 		return false
 	end
 	local char = hum.Parent :: Model
-	if not char or char:FindFirstChildOfClass("ForceField") then
-		return false
-	end
-	local victim = Players:GetPlayerFromCharacter(char)
-	if victim and not victim:GetAttribute("InArena") then
-		return false -- no fighting in the lobby
-	end
-	if Combat.IsProtected(hum) then
-		return false -- lying down after a melee hit or just got up: protected
-	end
 	local attackerChar = attacker and attacker.Character
 	if attacker then
-		if attackerChar == char then
+		local aHum = attackerChar and attackerChar:FindFirstChildOfClass("Humanoid")
+		if attackerChar == char or not attacker:GetAttribute("InArena") or not aHum or aHum.Health <= 0 then
 			return false
 		end
+		local t = now()
 		hum:SetAttribute("LastAttacker", attacker.UserId)
-		hum:SetAttribute("LastAttackTime", now())
+		hum:SetAttribute("LastAttackTime", t)
+		hum:SetAttribute("LastCombatTime", t)
+		aHum:SetAttribute("LastCombatTime", t)
 	end
 
 	-- hit strength: attacker's form and passive, victim's defense
@@ -341,13 +365,15 @@ function Combat.Damage(attacker: Player?, hum: Humanoid, amount: number, opts: D
 			saved = ok and res == true
 		end
 	end
+	local before = hum.Health
 	if saved then
 		hum.Health = 1
 	else
 		hum:TakeDamage(amount)
 	end
 
-	-- lifesteal and on-hit effects of the attacker
+	-- Overkill and second chances do not grant extra healing or meter.
+	amount = math.max(0, before - hum.Health)
 	if attackerChar then
 		local aHum = attackerChar:FindFirstChildOfClass("Humanoid")
 		local steal = Combat.Mod(attackerChar, "Lifesteal", 0)
@@ -399,6 +425,7 @@ end
 ---------------------------------------------------------------------
 function Combat.IsProtected(hum: Humanoid): boolean
 	return (hum:GetAttribute("ProtectedUntil") or 0) > now()
+		or (hum.Parent ~= nil and hum.Parent:GetAttribute("Ragdoll") == true)
 end
 
 function Combat.KnockDown(attacker: Player?, hum: Humanoid, b: { [string]: any }, dir: Vector3): boolean
@@ -409,7 +436,7 @@ function Combat.KnockDown(attacker: Player?, hum: Humanoid, b: { [string]: any }
 		Heavy = true,
 		Color = b.Color,
 		Down = b.DownTime,
-		Protect = b.DownTime + b.ProtectAfter,
+		Protect = b.HitStop + b.DownTime + b.ProtectAfter,
 		Ragdoll = true,
 		HitStop = b.HitStop,
 	})
@@ -424,13 +451,13 @@ function Combat.KnockDown(attacker: Player?, hum: Humanoid, b: { [string]: any }
 	local velocity = dir * b.Knockback + Vector3.new(0, b.Lift, 0)
 	task.delay(b.HitStop or 0, function()
 		if char.Parent then
-			Combat.RagdollKnock(char, hum, velocity, b.Spin or 0, b.DownTime)
+			Combat.RagdollKnock(char, hum, velocity, b.Spin or 0, b.DownTime, b.ProtectAfter)
 		end
 	end)
 	if hum.Health <= 0 then
 		return ok
 	end
-	hum:SetAttribute("ProtectedUntil", now() + b.DownTime + b.ProtectAfter)
+	hum:SetAttribute("ProtectedUntil", now() + b.HitStop + b.DownTime + b.ProtectAfter)
 	-- if they were holding someone in a grab, let go
 	Combat.BreakGrabsBy(char)
 	return true
@@ -466,11 +493,8 @@ function Combat.Grab(ctx: any, victim: Humanoid, duration: number, offset: CFram
 	local vChar = victim.Parent :: Model
 	local vRoot = vChar and vChar:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local aRoot = ctx.Root :: BasePart
-	if not vRoot or not aRoot or victim.Health <= 0 or victim:GetAttribute("Grabbed") or Combat.IsProtected(victim) then
-		return nil
-	end
-	local vPlayer = Players:GetPlayerFromCharacter(vChar)
-	if vPlayer and not vPlayer:GetAttribute("InArena") then
+	if not vRoot or not aRoot or victim:GetAttribute("Grabbed") or not Combat.CanTarget(victim)
+		or not ctx.CanContinue() or activeGrabs[ctx.Character] then
 		return nil
 	end
 	local off = offset or CFrame.new(0, 0, -3.6) * CFrame.Angles(0, math.pi, 0)
@@ -555,6 +579,9 @@ function Combat.Dash(ctx: any, o: DashOptions): Humanoid?
 	local t0 = os.clock()
 	local found: Humanoid? = nil
 	while os.clock() - t0 < o.Time and root.Parent and lv.Parent do
+		if not ctx.CanContinue() or root.Anchored then
+			break
+		end
 		if o.Target then
 			if not o.Target.Parent then
 				break
@@ -758,7 +785,7 @@ end
 
 -- Melee knockdown: the body goes loose, flies off with `velocity`, lies there
 -- `duration` seconds, then stands up where it landed
-function Combat.RagdollKnock(char: Model, hum: Humanoid, velocity: Vector3, spin: number, duration: number)
+function Combat.RagdollKnock(char: Model, hum: Humanoid, velocity: Vector3, spin: number, duration: number, protectAfter: number)
 	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not root or root.Anchored then
 		return
@@ -787,6 +814,7 @@ function Combat.RagdollKnock(char: Model, hum: Humanoid, velocity: Vector3, spin
 			return -- a dead body stays loose
 		end
 		setLoose(char, false)
+		hum:SetAttribute("ProtectedUntil", now() + protectAfter)
 		char:SetAttribute("Ragdoll", nil)
 		if not owner then
 			root.AssemblyLinearVelocity = Vector3.zero
@@ -804,6 +832,8 @@ export type ProjectileParams = {
 	Visual: string,
 	Origin: Vector3,
 	Direction: Vector3,
+	Target: BasePart?,
+	TurnRate: number?,
 	Speed: number,
 	Range: number,
 	Radius: number,
@@ -836,6 +866,8 @@ function Combat.Projectile(ctx: any, p: ProjectileParams)
 	params.FilterDescendantsInstances = { ctx.Character }
 	params.RespectCanCollide = true
 
+	local target = p.Target
+	local nextUpdate = 0
 	local pos = p.Origin
 	local traveled = 0
 	local conn: RBXScriptConnection
@@ -853,6 +885,9 @@ function Combat.Projectile(ctx: any, p: ProjectileParams)
 			return
 		end
 		task.spawn(function()
+			if not ctx.IsCurrent() then
+				return
+			end
 			if hum then
 				p.OnHit(hum, at)
 			elseif p.OnEnd then
@@ -871,19 +906,49 @@ function Combat.Projectile(ctx: any, p: ProjectileParams)
 	}
 
 	conn = RunService.Heartbeat:Connect(function(dt)
+		if not ctx.IsCurrent() then
+			finish(pos, nil, true)
+			return
+		end
 		local targets = Combat.HitRadius(pos, p.Radius + 1.5, ctx.Character)
 		if #targets > 0 then
 			finish(pos, targets[1])
 			return
 		end
-		local step = dir * p.Speed * dt
+		-- Steer on the server. Clients only extrapolate between course updates.
+		if target and p.TurnRate then
+			local hum = target.Parent and target.Parent:FindFirstChildOfClass("Humanoid")
+			local delta = target.Position - pos
+			if not hum or not Combat.CanTarget(hum) or delta:Dot(dir) <= 0 then
+				target = nil
+			else
+				local desired = delta.Unit
+				local angle = math.acos(math.clamp(dir:Dot(desired), -1, 1))
+				local limit = math.rad(p.TurnRate) * dt
+				if angle <= limit then
+					dir = desired
+				else
+					local axis = dir:Cross(desired)
+					if axis.Magnitude > 0 then
+						dir = CFrame.fromAxisAngle(axis.Unit, limit):VectorToWorldSpace(dir)
+					end
+				end
+			end
+			local t = now()
+			if not target or t >= nextUpdate then
+				Combat.FX("ProjTurn", { Id = id, Origin = pos, Dir = dir, Range = p.Range - traveled, T0 = t })
+				nextUpdate = t + Rules.ProjectileUpdate
+			end
+		end
+		local distance = math.min(p.Speed * dt, p.Range - traveled)
+		local step = dir * distance
 		local ray = workspace:Raycast(pos, step, params)
 		if ray then
 			finish(ray.Position, Combat.GetHumanoid(ray.Instance))
 			return
 		end
 		pos += step
-		traveled += step.Magnitude
+		traveled += distance
 		if traveled >= p.Range then
 			finish(pos, nil)
 		end

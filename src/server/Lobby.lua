@@ -8,7 +8,10 @@ local Debris = game:GetService("Debris")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
+local Rules = require(ReplicatedStorage.Shared.Balance).Arena
 local Lobby = {}
+local enterArena: (Player) -> ()
+local leaveArena: (Player) -> boolean
 
 local heroes: { [string]: any } = {}
 local Combat: any
@@ -426,7 +429,8 @@ end
 function Lobby.SendToArena(player: Player)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not char or not root then
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not char or not root or not hum or hum.Health <= 0 or player:GetAttribute("InArena") then
 		return
 	end
 	Combat.FX("Portal", { Pos = root.Position })
@@ -435,9 +439,11 @@ function Lobby.SendToArena(player: Player)
 	char:PivotTo(cf)
 	player:SetAttribute("Map", map.Id)
 	player:SetAttribute("InArena", true)
+	enterArena(player)
 	local ff = Instance.new("ForceField")
+	ff.Name = "SpawnShield"
 	ff.Parent = char
-	Debris:AddItem(ff, 3)
+	Debris:AddItem(ff, Rules.SpawnShield)
 	Combat.FX("Portal", { Pos = cf.Position, Arrive = true })
 	notify:FireClient(player, "arena")
 end
@@ -531,8 +537,21 @@ local lobbySpawn: BasePart
 function Lobby.SendToLobby(player: Player)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not char or not root then
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not char or not root or not hum or hum.Health <= 0 or not player:GetAttribute("InArena") then
 		return
+	end
+	local last = hum:GetAttribute("LastCombatTime") or 0
+	if root.Anchored or hum:GetAttribute("Grabbed") or Combat.IsStunned(hum)
+		or workspace:GetServerTimeNow() - last < Rules.CombatLock or not leaveArena(player) then
+		notify:FireClient(player, "text", "Finish your fight before leaving")
+		return
+	end
+	-- End the form normally so switching heroes cannot waive its health cost.
+	Combat.EndForm(char)
+	local shield = char:FindFirstChild("SpawnShield")
+	if shield then
+		shield:Destroy()
 	end
 	Combat.FX("Portal", { Pos = root.Position })
 	root.AssemblyLinearVelocity = Vector3.zero
@@ -542,7 +561,9 @@ function Lobby.SendToLobby(player: Player)
 	Combat.FX("Portal", { Pos = cf.Position, Arrive = true })
 end
 
-function Lobby.Setup(heroList: { [string]: any }, combat: any, notifyRemote: RemoteEvent, menuRemote: RemoteEvent)
+function Lobby.Setup(heroList: { [string]: any }, combat: any, notifyRemote: RemoteEvent, menuRemote: RemoteEvent,
+	onEnter: (Player) -> (), onLeave: (Player) -> boolean)
+	enterArena, leaveArena = onEnter, onLeave
 	heroes = heroList
 	Combat = combat
 	notify = notifyRemote
@@ -560,16 +581,18 @@ function Lobby.Setup(heroList: { [string]: any }, combat: any, notifyRemote: Rem
 	end
 
 	-- menu buttons
-	local lastMenu: { [Player]: number } = {}
+	local lastMenu: { [Player]: { [string]: number } } = {}
 	menuRemote.OnServerEvent:Connect(function(player: Player, action: any, arg: any)
-		if type(action) ~= "string" then
+		if action ~= "pick" and action ~= "play" and action ~= "lobby" then
 			return
 		end
 		local t = os.clock()
-		if lastMenu[player] and t - lastMenu[player] < 0.4 then
+		local times = lastMenu[player] or {}
+		if times[action] and t - times[action] < Rules.MenuDebounce then
 			return
 		end
-		lastMenu[player] = t
+		times[action] = t
+		lastMenu[player] = times
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not hum or hum.Health <= 0 then
@@ -590,14 +613,6 @@ function Lobby.Setup(heroList: { [string]: any }, combat: any, notifyRemote: Rem
 			end
 			Lobby.SendToArena(player)
 		elseif action == "lobby" then
-			if not player:GetAttribute("InArena") then
-				return
-			end
-			local lastHit = hum:GetAttribute("LastAttackTime") or 0
-			if workspace:GetServerTimeNow() - lastHit < 5 then
-				notify:FireClient(player, "text", "You can't leave mid-fight. Wait a couple of seconds")
-				return
-			end
 			Lobby.SendToLobby(player)
 		end
 	end)
@@ -666,8 +681,14 @@ function Lobby.Setup(heroList: { [string]: any }, combat: any, notifyRemote: Rem
 	showMap()
 	local lastSwitch = 0
 	mapPrompt.Triggered:Connect(function(player)
-		if os.clock() - lastSwitch < 1 then
+		if player:GetAttribute("InArena") or os.clock() - lastSwitch < Rules.MapDebounce then
 			return
+		end
+		for _, other in Players:GetPlayers() do
+			if other:GetAttribute("InArena") then
+				notify:FireClient(player, "text", "Map locked until everyone returns to the lobby")
+				return
+			end
 		end
 		lastSwitch = os.clock()
 		local i = table.find(MAPS, currentMap()) or 1

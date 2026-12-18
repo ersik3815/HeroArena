@@ -1143,6 +1143,13 @@ function Effects.StartProjectile(id: number, visual: Instance, d: any)
 	}
 end
 
+function Effects.RedirectProjectile(d: any)
+	local p = projectiles[d.Id]
+	if p then
+		p.origin, p.dir, p.range, p.t0 = d.Origin, d.Dir, d.Range, d.T0
+	end
+end
+
 function Effects.EndProjectile(id: number): Proj?
 	local p = projectiles[id]
 	if p then
