@@ -67,6 +67,35 @@ Balance.Reze = {
 	},
 }
 
+Balance.Guts = {
+	-- the Dragon Slayer: slow, heavy and wide; it also cuts projectiles out of the air
+	M1 = {
+		Damage = 12,
+		Cooldown = 1.3,
+		Windup = 0.22,
+		Reach = 5.5,
+		Box = Vector3.new(10, 6, 8),
+		Knockback = 74,
+		Lift = 28,
+	},
+	E = {
+		Cooldown = 9,
+		Knife = 4, -- each of the 3 throwing knives
+		Cannon = 15, -- the arm cannon (second press)
+		Window = 2.5, -- time to press E again for the cannon
+	},
+	R = {
+		Cooldown = 24,
+		Time = 12, -- how long the Berserker Armor lasts
+		Damage = 1.15, -- in the armor every hit deals 15% more
+		M1Speed = 1.35, -- and the sword swings 35% faster
+		Hit = 4, -- each of the first 7 strikes of the Frenzy (second press)
+		Final = 14, -- the 8th strike
+		Price = 0.15, -- share of max health lost when the armor comes off
+	},
+	Passive = { MaxBonus = 0.5 }, -- the Brand: up to +50% damage when almost dead
+}
+
 -- LMB settings for a hero (shared rules + the hero's own numbers)
 function Balance.MeleeFor(heroId: string?): { [string]: any }
 	local out = table.clone(Balance.Melee)
