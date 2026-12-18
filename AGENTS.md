@@ -55,6 +55,8 @@ These live **only in `HeroArena.rbxl`**, not in `src`:
 
 Only welded gear (weapons, armor) is made on the server; every visual effect is client-side.
 
+**The LMB hit is the one exception to "the server decides".** The attacker’s own client looks for the hit at the strike moment (after the windup) and shows it right away, so it lands where the attacker saw it whatever their ping. It sends the list to the server over `MeleeHit`. The server takes it only if it is plausible: one report per swing, at about the right time, the attacker not knocked down or grabbed, targets within reach plus 8 studs of slack. Then it applies the knockdown. When the confirmation comes back, `FX.Hit` skips the look the attacker already played (`predictedHits` in `Controller.client.lua`). Abilities stay fully server-side.
+
 Remotes are created by `Main.server.lua` in `ReplicatedStorage.Remotes`:
 
 | Remote | Direction | What |
@@ -64,6 +66,7 @@ Remotes are created by `Main.server.lua` in `ReplicatedStorage.Remotes`:
 | `Notify` | server → client | notices, kill feed, arena/lobby changes |
 | `FX` | server → all clients | effects and animations |
 | `Menu` | client → server | pick a hero, play, back to lobby |
+| `MeleeHit` | client → server | who your LMB swing hit (see below) |
 
 ### Server (`src/server`)
 

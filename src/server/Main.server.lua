@@ -36,6 +36,7 @@ local CooldownRemote = newRemote("Cooldown") -- server -> client: cooldowns
 local NotifyRemote = newRemote("Notify") -- server -> client: messages, kill feed
 local FXRemote = newRemote("FX") -- server -> everyone: effects and animations
 local MenuRemote = newRemote("Menu") -- client -> server: menu buttons (play, lobby, pick hero)
+local MeleeHitRemote = newRemote("MeleeHit") -- client -> server: who my LMB swing hit (the server checks it)
 remotes.Parent = ReplicatedStorage
 
 Players.RespawnTime = Config.RespawnTime
@@ -54,6 +55,8 @@ type State = {
 	cd: { [string]: number },
 	busyUntil: number,
 	recast: { [string]: Recast },
+	-- the LMB swing waiting for its hit report from the attacker's client
+	swing: { At: number, Windup: number, Aim: Vector3, B: { [string]: any }, Done: boolean }?,
 }
 local states: { [Player]: State } = {}
 
@@ -93,12 +96,64 @@ local function doM1(player: Player, state: State, char: Model, root: BasePart, a
 		if m and m.OnSwing then
 			task.spawn(pcall, m.OnSwing, char, cf, b.Box, 1, Combat)
 		end
-		for _, target in Combat.HitBox(cf, b.Box, char) do
-			Combat.KnockDown(player, target, b, aim)
-		end
 	end)
+	-- who got hit is reported by the attacker's own client (see MeleeHit below)
+	state.swing = { At = os.clock(), Windup = b.Windup / speed, Aim = aim, B = b, Done = false }
 	return b.Cooldown / speed
 end
+
+-- The LMB hit is found on the attacker's own screen at the strike moment, so it lands where
+-- they saw it whatever their ping. The server only takes it if it is plausible: one report per
+-- swing, at about the right time, the attacker still standing, targets close enough.
+local MELEE_SLACK = 8 -- extra studs allowed for what the attacker saw versus where the server has it
+MeleeHitRemote.OnServerEvent:Connect(function(player: Player, targets: any)
+	if type(targets) ~= "table" then
+		return
+	end
+	local state = getState(player)
+	local swing = state.swing
+	if not swing or swing.Done then
+		return
+	end
+	local age = os.clock() - swing.At
+	if age < swing.Windup - 0.12 or age > swing.Windup + 1 then
+		return
+	end
+	swing.Done = true
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not char or not hum or not root or hum.Health <= 0 or not player:GetAttribute("InArena") then
+		return
+	end
+	if Combat.IsStunned(hum) or root.Anchored then
+		return -- knocked down or grabbed before the hit landed
+	end
+	local b = swing.B
+	local maxDist = b.Reach + math.max(b.Box.X, b.Box.Z) / 2 + MELEE_SLACK
+	local done: { [Instance]: boolean } = {}
+	local count = 0
+	for _, target in targets do
+		if count >= 4 then
+			break
+		end
+		if typeof(target) ~= "Instance" or not target:IsA("Model") or target == char or done[target] then
+			continue
+		end
+		done[target] = true
+		local tHum = target:FindFirstChildOfClass("Humanoid")
+		local tRoot = target:FindFirstChild("HumanoidRootPart")
+		if not tHum or tHum.Health <= 0 or not tRoot or not tRoot:IsA("BasePart") then
+			continue
+		end
+		local offset = tRoot.Position - root.Position
+		if offset.Magnitude > maxDist or math.abs(offset.Y) > 10 then
+			continue
+		end
+		count += 1
+		Combat.KnockDown(player, tHum, b, swing.Aim)
+	end
+end)
 
 ---------------------------------------------------------------------
 -- Everything an ability gets in ctx (see README and the heroes in Shared/Heroes)

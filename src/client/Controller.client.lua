@@ -50,6 +50,7 @@ local ActionRemote = Remotes:WaitForChild("Action") :: RemoteEvent
 local CooldownRemote = Remotes:WaitForChild("Cooldown") :: RemoteEvent
 local NotifyRemote = Remotes:WaitForChild("Notify") :: RemoteEvent
 local FXRemote = Remotes:WaitForChild("FX") :: RemoteEvent
+local MeleeHitRemote = Remotes:WaitForChild("MeleeHit") :: RemoteEvent
 
 -- Hide the default health bar and backpack: we have our own
 pcall(function()
@@ -171,6 +172,79 @@ end
 ---------------------------------------------------------------------
 -- LMB melee: one hit, whoever lands first knocks the other down (numbers in Shared/Balance.lua)
 ---------------------------------------------------------------------
+---------------------------------------------------------------------
+-- LMB hit: found on this screen at the strike moment and shown right away.
+-- The server gets the list, checks it, and its confirmation brings the damage number and
+-- the knockdown flight; FX.Hit then skips the look we already played (predictedHits).
+---------------------------------------------------------------------
+local predictedHits: { [Model]: number } = {}
+local strikeOverlap = OverlapParams.new()
+strikeOverlap.FilterType = Enum.RaycastFilterType.Exclude
+
+local function playMeleeHit(victim: Model, attacker: Model, m: any)
+	local vRoot = victim:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local aRoot = attacker:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not vRoot or not aRoot then
+		return
+	end
+	local pos = vRoot.Position
+	local contact = pos + Vector3.new(0, 0.6, 0)
+	local toward = (aRoot.Position - pos) * Vector3.new(1, 0, 1)
+	if toward.Magnitude > 0.1 then
+		contact += toward.Unit * 1.2
+	end
+	AnimPlayer.Play(victim, "HitHeavy")
+	AnimPlayer.Pause(victim, 0.12)
+	AnimPlayer.Pause(attacker, 0.1)
+	local color = if m and m.Color then m.Color else nil
+	Effects.Impact(contact, color or Color3.fromRGB(255, 236, 160), true, m and m.Slash)
+	Effects.Puff(contact, 1)
+	Effects.Sound(S.PunchHeavy, pos, if color then 0.4 else 0.95)
+	Effects.Shake(0.75, 0.3)
+	Effects.ImpactFrame(0.045)
+	fovPunch(-6, 0.3)
+end
+
+local function meleeStrike(swingChar: Model, b: any, m: any, dir: Vector3)
+	local h, r = hum, root
+	if swingChar ~= char or not h or not r or h.Health <= 0 then
+		return
+	end
+	-- knocked down or grabbed during the wind-up: no hit
+	if r.Anchored or swingChar:GetAttribute("Ragdoll") or (h:GetAttribute("StunUntil") or 0) > workspace:GetServerTimeNow() then
+		return
+	end
+	local cf = CFrame.lookAt(r.Position, r.Position + dir) * CFrame.new(0, 0, -b.Reach)
+	strikeOverlap.FilterDescendantsInstances = { swingChar }
+	local victims: { Model } = {}
+	local seen: { [Model]: boolean } = {}
+	for _, part in workspace:GetPartBoundsInBox(cf, b.Box, strikeOverlap) do
+		local model = part:FindFirstAncestorWhichIsA("Model")
+		while model and not model:FindFirstChildOfClass("Humanoid") do
+			model = model:FindFirstAncestorWhichIsA("Model")
+		end
+		local vh = model and model:FindFirstChildOfClass("Humanoid")
+		if model and vh and vh.Health > 0 and not seen[model] then
+			seen[model] = true
+			table.insert(victims, model)
+		end
+	end
+	if #victims == 0 then
+		return
+	end
+	MeleeHitRemote:FireServer(victims)
+	local serverNow = workspace:GetServerTimeNow()
+	for _, v in victims do
+		local vh = v:FindFirstChildOfClass("Humanoid") :: Humanoid
+		-- the server will refuse these, so don't show a hit
+		local protected = (vh:GetAttribute("ProtectedUntil") or 0) > serverNow or v:FindFirstChildOfClass("ForceField") ~= nil
+		if not protected then
+			predictedHits[v] = os.clock()
+			playMeleeHit(v, swingChar, m)
+		end
+	end
+end
+
 local function tryM1()
 	local now = os.clock()
 	if now < cd.M1 or not canAct() then
@@ -200,6 +274,10 @@ local function tryM1()
 	ActionRemote:FireServer("M1", aim)
 	HUD.SetCooldown("M1", gap)
 	HUD.Pressed("M1")
+	-- the strike moment: look for the hit on this screen
+	local dir = if flat.Magnitude > 0.5 then flat.Unit else ((root :: BasePart).CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
+	local swingChar = char :: Model
+	task.delay(b.Windup / speed, meleeStrike, swingChar, b, m, dir)
 end
 
 ---------------------------------------------------------------------
@@ -460,12 +538,19 @@ function FX.Hit(d)
 		return
 	end
 	local heavy = d.Heavy == true
+	-- my own LMB hit was already shown when I swung: only add what the server knows
+	local echo = attacker ~= nil and attacker == me and victim ~= nil and predictedHits[victim] ~= nil and os.clock() - predictedHits[victim] < 1.5
+	if echo and victim then
+		predictedHits[victim] = nil
+	end
 
 	-- the victim flinches (unless armored)
 	if victim and not d.Armor then
 		hitSide[victim] = not hitSide[victim]
-		AnimPlayer.Play(victim, if heavy then "HitHeavy" elseif hitSide[victim] then "Hit1" else "Hit2")
-		AnimPlayer.Pause(victim, if heavy then 0.12 else 0.06)
+		if not echo then
+			AnimPlayer.Play(victim, if heavy then "HitHeavy" elseif hitSide[victim] then "Hit1" else "Hit2")
+			AnimPlayer.Pause(victim, if heavy then 0.12 else 0.06)
+		end
 		if d.Down then
 			-- knocked down: flies off as a ragdoll (or lies in a pose), then gets up
 			local v = victim :: Model
@@ -488,7 +573,7 @@ function FX.Hit(d)
 			Effects.Protect(victim, d.Protect)
 		end
 	end
-	if attacker then
+	if attacker and not echo then
 		AnimPlayer.Pause(attacker, if heavy then 0.1 else 0.05)
 	end
 
@@ -502,9 +587,11 @@ function FX.Hit(d)
 		end
 	end
 	local aHero = heroOf(attacker)
-	Effects.Impact(contact, d.Color or Color3.fromRGB(255, 236, 160), heavy, aHero and aHero.M1 and aHero.M1.Slash)
-	if d.Down then
-		Effects.Puff(contact, 1)
+	if not echo then
+		Effects.Impact(contact, d.Color or Color3.fromRGB(255, 236, 160), heavy, aHero and aHero.M1 and aHero.M1.Slash)
+		if d.Down then
+			Effects.Puff(contact, 1)
+		end
 	end
 
 	local mine = attacker ~= nil and attacker == me
@@ -515,13 +602,15 @@ function FX.Hit(d)
 		else WHITE
 	Effects.DamageNumber(pos, d.Amount or 0, numberColor, heavy)
 
-	if d.Color then
+	if echo then
+		-- sound and shake were already played at the swing
+	elseif d.Color then
 		Effects.Sound(if heavy then S.PunchHeavy else S.Punch, pos, 0.4)
 	else
 		Effects.Sound(if heavy then S.PunchHeavy else S.Punch, pos, if heavy then 0.95 else 0.7)
 	end
 
-	if mine or hurtMe then
+	if (mine or hurtMe) and not echo then
 		Effects.Shake(if heavy then 0.75 else 0.28, if heavy then 0.3 else 0.12)
 		if heavy then
 			Effects.ImpactFrame(0.045)
@@ -529,7 +618,7 @@ function FX.Hit(d)
 	end
 	if mine then
 		HUD.AddCombo()
-		if d.Down then
+		if d.Down and not echo then
 			fovPunch(-6, 0.3)
 		end
 	end
