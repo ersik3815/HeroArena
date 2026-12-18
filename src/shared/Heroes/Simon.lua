@@ -266,24 +266,6 @@ local function easeIn(a: number): number
 	return a * a
 end
 
--- nearest enemy within range inside a cone around the aim
-local function pickTarget(ctx: any, range: number, coneDeg: number): BasePart?
-	local best, bestAngle = nil, math.rad(coneDeg) / 2
-	for _, hum in ctx.Combat.HitRadius(ctx.Root.Position, range, ctx.Character) do
-		local r = (hum.Parent :: Model):FindFirstChild("HumanoidRootPart") :: BasePart?
-		if r then
-			local to = (r.Position - ctx.Root.Position) * Vector3.new(1, 0, 1)
-			if to.Magnitude > 0.1 then
-				local angle = math.acos(math.clamp(to.Unit:Dot(ctx.Aim), -1, 1))
-				if angle < bestAngle then
-					best, bestAngle = r, angle
-				end
-			end
-		end
-	end
-	return best
-end
-
 -- the Spiral bar is full: the drill turns huge for a while
 local function startSpiral(char: Model, C: any)
 	C.SetForm(char, SPIRAL, B.Passive.Time, {
@@ -355,7 +337,7 @@ return {
 
 	Passive = {
 		Name = "Spiral Power",
-		Description = "Hits fill the Spiral bar. When it's full the drill turns huge for 8 s and everything hits 30% harder",
+		Description = "Fill Spiral to grow your drill and boost damage.",
 		OnDealt = function(char: Model, _hum: Humanoid, amount: number, C: any)
 			if C.GetForm(char) then
 				return -- the huge drill is already out (or another form)
@@ -372,7 +354,7 @@ return {
 		Cooldown = B.E.Cooldown,
 		Anim = "SimonStomp",
 		Lock = 0.45,
-		Description = "Drills burst out of the ground in a line and toss enemies up. Press E again: dive underground and pop out at the end",
+		Description = "Launch enemies in a line. Press E again to burrow and strike at the far end.",
 		Run = function(ctx)
 			local C = ctx.Combat
 			task.wait(0.18) -- the drill hits the ground
@@ -390,6 +372,9 @@ return {
 			local hitAlready: { [Humanoid]: boolean } = {}
 			local last: Vector3? = nil
 			for i = 1, math.max(1, math.floor(length / 5)) do
+				if not ctx.CanContinue() then
+					return
+				end
 				local ground = groundBelow(start + dir * (i * 5))
 				last = ground
 				C.HeroFX(ctx, "GroundDrill", { Pos = ground })
@@ -425,19 +410,24 @@ return {
 					return
 				end
 				task.wait(0.12)
+				if not ctx.CanContinue() or root.Anchored then
+					return
+				end
 				C.HeroFX(ctx, "Dive", { Pos = groundBelow(root.Position) })
 				-- under the ground
 				root.Anchored = true
 				setHidden(char, true)
 				task.wait(0.4)
+				setHidden(char, false)
+				if not ctx.Humanoid:GetAttribute("Grabbed") then
+					root.Anchored = false
+				end
+				if not ctx.CanContinue() or root.Anchored then
+					return
+				end
 				local look = flat(target - root.Position, ctx.Aim)
 				local up = target + Vector3.new(0, 3, 0)
 				root.CFrame = CFrame.lookAt(up, up + look)
-				setHidden(char, false)
-				root.Anchored = false
-				if char.Parent == nil or ctx.Humanoid.Health <= 0 then
-					return
-				end
 				-- out of the ground with an uppercut
 				C.PlayAnim(char, "SimonPop")
 				C.HeroFX(ctx, "GroundDrill", { Pos = target, Big = true })
@@ -463,16 +453,16 @@ return {
 		Anim = "SimonLeap",
 		Lock = 1.3,
 		Ultimate = true,
-		Description = "Leaps up, a giant drill grows on his hand, and he falls on the enemy. A hit starts the drilling",
+		Description = "Leap onto a target and drill through them. A miss creates a shockwave.",
 		Run = function(ctx)
 			-- whatever happens in the air, Simon must not stay frozen
 			local function body()
 				local C = ctx.Combat
 				local char, root = ctx.Character, ctx.Root
 				local look = flat(ctx.Aim, Vector3.new(0, 0, -1))
-				local target = pickTarget(ctx, B.R.Range, 80)
+				local target = C.NearestInCone(ctx, B.R.Range, B.R.Cone)
 				local function landSpot(): Vector3
-					if target and target.Parent then
+					if target and target.Parent and (target.Position - root.Position).Magnitude <= B.R.Range then
 						return groundBelow(target.Position)
 					end
 					local toAim = (ctx.AimPos - root.Position) * Vector3.new(1, 0, 1)
@@ -512,7 +502,7 @@ return {
 				for _, hum in C.HitRadius(land + Vector3.new(0, 2.5, 0), 7, char) do
 					local r = (hum.Parent :: Model):FindFirstChild("HumanoidRootPart") :: BasePart?
 					local d = if r then (r.Position - land).Magnitude else math.huge
-					if d < best then
+					if d < best and C.CanTarget(hum) then
 						victim, best = hum, d
 					end
 				end
@@ -546,6 +536,8 @@ return {
 				end
 				if g.Active and victim.Health > 0 then
 					task.wait(0.15)
+				end
+				if g.Active and victim.Health > 0 and ctx.CanContinue() then
 					C.HeroFX(ctx, "GigaFinal", { Pos = vRoot.Position })
 					C.Damage(ctx.Player, victim, B.R.Final, { Stun = 1.2, StunSpeed = 0, Heavy = true, Color = COLOR })
 				end

@@ -1,11 +1,5 @@
--- HUD: the whole game interface.
--- Lobby: title, card of the picked hero with its 3D statue, "Equipped: ..." and the PLAY button.
--- Arena: bottom-left health and the M1 / Q / E / R ability diamonds, combo counter.
--- Everywhere: menu tiles (Heroes / Lobby / Emotes / Settings), ping, kill counter, kill feed,
--- emote wheel (B), big notices, ultimate banner, death screen, the pick button at statues.
--- Overhead health bars are the default Roblox ones.
---
--- Everything is designed for a 1080-pixel-tall screen and scaled to any screen.
+-- Hero Arena interface. Lobby loadout, fighter select and combat deck share the same visual language.
+-- The root scales to fit both the viewport width and height.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -15,9 +9,14 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
 local GuiService = game:GetService("GuiService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Rules = require(ReplicatedStorage.Shared.Balance).Arena
 local Settings = require(script.Parent:WaitForChild("Settings"))
 local Emotes = require(script.Parent:WaitForChild("Emotes"))
-local F = Config.Fonts
+local F = table.clone(Config.Fonts)
+F.Label = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Bold)
+local ACCENT = Color3.fromRGB(203, 255, 77)
+local SURFACE = Color3.fromRGB(33, 41, 57)
+local MUTED = Color3.fromRGB(162, 179, 201)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -29,12 +28,12 @@ local mode = ""
 local currentHero: any = nil
 
 local WHITE = Color3.new(1, 1, 1)
-local INK = Color3.fromRGB(20, 10, 34)
-local PANEL = Color3.fromRGB(18, 14, 32)
+local INK = Color3.fromRGB(8, 12, 20)
+local PANEL = Color3.fromRGB(15, 21, 33)
 local GOLD = Color3.fromRGB(255, 216, 102)
 local FLAME = Color3.fromRGB(255, 128, 48)
 local PINK = Color3.fromRGB(255, 80, 120)
-local SOFT = Color3.fromRGB(226, 222, 240)
+local SOFT = Color3.fromRGB(222, 231, 240)
 local KP = NumberSequenceKeypoint.new
 local CK = ColorSequenceKeypoint.new
 
@@ -169,7 +168,7 @@ local function rescale()
 	if not camera then
 		return
 	end
-	local s = math.clamp(camera.ViewportSize.Y / 1080, 0.4, 2)
+	local s = math.clamp(math.min(camera.ViewportSize.Y / 1080, camera.ViewportSize.X / 1480), 0.15, 2)
 	rootScale.Scale = s
 	root.Size = UDim2.fromScale(1 / s, 1 / s)
 end
@@ -197,61 +196,47 @@ lobbyLayer.Visible = false
 arenaLayer.Visible = false
 
 ---------------------------------------------------------------------
--- LOBBY: title
----------------------------------------------------------------------
-local titleBox = new("Frame", {
-	Name = "Title",
-	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 64),
-	Size = UDim2.fromOffset(1100, 170),
-	BackgroundTransparency = 1,
-	Parent = lobbyLayer,
-})
-local titleScale = new("UIScale", { Parent = titleBox })
-label({
-	Name = "Shadow",
-	Position = UDim2.fromOffset(6, 8),
-	Size = UDim2.new(1, 0, 0, 104),
-	FontFace = F.Title,
-	TextSize = 92,
-	Text = "HERO ARENA",
-	TextColor3 = INK,
-	TextTransparency = 0.3,
-	Parent = titleBox,
-})
-label({
-	Name = "Main",
-	Size = UDim2.new(1, 0, 0, 104),
-	FontFace = F.Title,
-	TextSize = 92,
-	Text = "HERO ARENA",
-	Parent = titleBox,
-}, {
-	gradient(Color3.fromRGB(255, 246, 175), FLAME, PINK),
-	stroke(INK, 6),
-})
-local titlePill = new("Frame", {
-	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 110),
-	Size = UDim2.fromOffset(0, 42),
-	AutomaticSize = Enum.AutomaticSize.X,
-	BackgroundColor3 = PANEL,
-	BackgroundTransparency = 0.25,
-	Parent = titleBox,
-}, {
-	corner(21),
-	border(GOLD, 1.5, 0.45),
-	padding(24),
-	label({
-		Size = UDim2.fromScale(0, 1),
-		AutomaticSize = Enum.AutomaticSize.X,
-		TextSize = 22,
-		Text = "PICK A HERO   •   ENTER THE PORTAL   •   BEAT YOUR FRIEND",
-		TextColor3 = Color3.fromRGB(255, 236, 200),
-	}),
-})
+-- Sized labels shrink only when a long ability or player name needs the space.
+local function caption(parent: Instance, text: string, x: number, y: number, w: number, h: number,
+	size: number, color: Color3, font: Font?, align: Enum.TextXAlignment?): TextLabel
+	return label({
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(w, h),
+		FontFace = font or F.Label,
+		Text = text,
+		TextScaled = true,
+		TextXAlignment = align or Enum.TextXAlignment.Left,
+		TextColor3 = color,
+		Parent = parent,
+	}, { new("UITextSizeConstraint", { MaxTextSize = size }) })
+end
 
----------------------------------------------------------------------
+local function stripe(parent: Instance, x: number, y: number, w: number, h: number, color: Color3): Frame
+	return new("Frame", {
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(w, h),
+		BackgroundColor3 = color,
+		Parent = parent,
+	})
+end
+
+-- Keep the middle of the lobby clear for the statues and portal.
+do
+	local mark = new("Frame", {
+		Name = "Wordmark",
+		Position = UDim2.fromOffset(36, 94),
+		Size = UDim2.fromOffset(352, 76),
+		BackgroundColor3 = INK,
+		BackgroundTransparency = 0.08,
+		Parent = lobbyLayer,
+	}, { corner(6) })
+	for i = 0, 2 do
+		stripe(mark, 18 + i * 11, 15, 6, 44, ACCENT).Rotation = 16
+	end
+	caption(mark, "HERO", 65, 8, 112, 58, 39, WHITE, F.Title)
+	caption(mark, "ARENA", 184, 8, 155, 58, 39, ACCENT, F.Title)
+end
+
 -- Menu buttons send a request to the server
 ---------------------------------------------------------------------
 local function menu(action: string, arg: any?)
@@ -265,7 +250,7 @@ end
 -- button with hover and click
 local function hoverButton(b: GuiButton, sc: UIScale, onClick: () -> ())
 	b.MouseEnter:Connect(function()
-		tween(sc, 0.12, { Scale = 1.07 })
+		tween(sc, 0.12, { Scale = 1.035 })
 	end)
 	b.MouseLeave:Connect(function()
 		tween(sc, 0.12, { Scale = 1 })
@@ -277,115 +262,40 @@ local function hoverButton(b: GuiButton, sc: UIScale, onClick: () -> ())
 end
 
 ---------------------------------------------------------------------
--- LOBBY: bottom center, the equipped hero and the PLAY button
----------------------------------------------------------------------
+-- Lobby action and current destination
 local playArea = new("Frame", {
-	Name = "Play",
+	Name = "Match",
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, -36),
-	Size = UDim2.fromOffset(560, 150),
-	BackgroundTransparency = 1,
+	Position = UDim2.new(0.5, 0, 1, -32),
+	Size = UDim2.fromOffset(344, 134),
+	BackgroundColor3 = INK,
+	BackgroundTransparency = 0.06,
 	Parent = lobbyLayer,
-})
-local hint = new("Frame", {
-	Name = "Hint",
-	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 0),
-	Size = UDim2.fromOffset(0, 46),
-	AutomaticSize = Enum.AutomaticSize.X,
-	BackgroundTransparency = 1,
-	Parent = playArea,
-}, {
-	new("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		Padding = UDim.new(0, 10),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}),
-})
-local hintScale = new("UIScale", { Parent = hint })
-
--- line above the button: text (colors via <font> work) and key badges
-local function setHint(parts: { any })
-	for _, c in hint:GetChildren() do
-		if c:IsA("GuiObject") then
-			c:Destroy()
-		end
+}, { corner(9), border(WHITE, 1, 0.8) })
+do
+	local mapName = caption(playArea, "", 18, 2, 308, 40, 19, SOFT, F.Label, Enum.TextXAlignment.Center)
+	local function updateMap()
+		local map = if workspace:GetAttribute("Map") == "City" then "NEON CITY" else "COLOSSEUM"
+		mapName.Text = "1V1   /   " .. map .. "   /   F AT PORTAL"
 	end
-	for i, p in parts do
-		if type(p) == "string" then
-			label({
-				LayoutOrder = i,
-				Size = UDim2.fromOffset(0, 44),
-				AutomaticSize = Enum.AutomaticSize.X,
-				FontFace = F.Title,
-				TextSize = 28,
-				RichText = true,
-				Text = p,
-				Parent = hint,
-			}, { stroke(INK, 3) })
-		else
-			local b = keyBadge(p.Key, p.Color or WHITE, 38)
-			b.LayoutOrder = i
-			b.Parent = hint
-		end
-	end
-	pop(hintScale, 1.12)
+	workspace:GetAttributeChangedSignal("Map"):Connect(updateMap)
+	updateMap()
 end
-setHint({ "Walk up to a statue and press", { Key = "E" } })
-
-local PLAY_GREEN = ColorSequence.new(Color3.fromRGB(86, 232, 128), Color3.fromRGB(18, 138, 66))
-local PLAY_BLUE = ColorSequence.new(Color3.fromRGB(110, 190, 255), Color3.fromRGB(30, 92, 210))
 local playBtn = new("TextButton", {
-	Name = "PlayButton",
-	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 20, 1, 0),
-	Size = UDim2.fromOffset(420, 86),
-	BackgroundColor3 = WHITE,
+	Name = "Play",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromOffset(172, 84),
+	Size = UDim2.fromOffset(324, 80),
 	AutoButtonColor = false,
+	BackgroundColor3 = ACCENT,
 	Text = "",
 	Parent = playArea,
-}, { corner(14), border(Color3.fromRGB(6, 40, 22), 4) })
-local playGrad = new("UIGradient", { Rotation = 90, Color = PLAY_BLUE, Parent = playBtn })
+}, { corner(5) })
 local playScale = new("UIScale", { Parent = playBtn })
-new("Frame", {
-	Position = UDim2.fromOffset(12, 7),
-	Size = UDim2.new(1, -24, 0, 20),
-	BackgroundColor3 = WHITE,
-	BackgroundTransparency = 0.74,
-	Parent = playBtn,
-}, { corner(10) })
-local playText = label({
-	Position = UDim2.fromOffset(20, 0),
-	Size = UDim2.new(1, -20, 1, 0),
-	FontFace = F.Title,
-	TextSize = 44,
-	Text = "PICK A HERO",
-	Parent = playBtn,
-}, { stroke(INK, 4) })
--- sparkle diamond on the left of the button
-local playGem = new("Frame", {
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.new(0, -2, 0.5, 0),
-	Size = UDim2.fromOffset(58, 58),
-	Rotation = 45,
-	BackgroundColor3 = WHITE,
-	Parent = playBtn,
-}, {
-	corner(8),
-	border(INK, 3),
-	new("UIGradient", { Rotation = 45, Color = ColorSequence.new(Color3.fromRGB(230, 255, 235), Color3.fromRGB(60, 210, 120)) }),
-})
-label({
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.new(0, -2, 0.5, 0),
-	Size = UDim2.fromOffset(50, 50),
-	FontFace = F.Body,
-	TextSize = 32,
-	Text = "✨",
-	Parent = playBtn,
-})
+local playText = caption(playBtn, "PICK A HERO", 18, 7, 242, 66, 34, INK, F.Title, Enum.TextXAlignment.Center)
+for i = 0, 1 do
+	stripe(playBtn, 272 + i * 13, 21, 8, 38, INK).Rotation = 16
+end
 
 local heroPanel: Frame -- created below
 local showPanel: (Frame) -> ()
@@ -399,146 +309,77 @@ hoverButton(playBtn, playScale, function()
 end)
 
 ---------------------------------------------------------------------
--- LOBBY: card of the picked hero
----------------------------------------------------------------------
+-- The loadout stays above navigation, away from the play button.
 local cardHolder = new("Frame", {
-	Name = "HeroCard",
-	AnchorPoint = Vector2.new(0, 0.5),
-	Position = UDim2.new(0, 44, 0.47, 0),
-	Size = UDim2.fromOffset(380, 566),
-	BackgroundTransparency = 1,
+	Name = "Loadout",
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 36, 1, -100),
+	Size = UDim2.fromOffset(462, 350),
+	BackgroundColor3 = PANEL,
 	Visible = false,
 	Parent = lobbyLayer,
-})
+}, { corner(8), border(WHITE, 1, 0.82) })
 local cardScale = new("UIScale", { Parent = cardHolder })
-local card = new("CanvasGroup", {
-	Size = UDim2.fromScale(1, 1),
-	BackgroundColor3 = PANEL,
-	BackgroundTransparency = 0.1,
-	Parent = cardHolder,
-}, { corner(24) })
-local cardBorder = border(FLAME, 3)
-new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 5, Parent = cardHolder }, {
-	corner(24),
-	cardBorder,
-})
-
-local previewBg = new("Frame", { Size = UDim2.new(1, 0, 0, 300), BackgroundColor3 = FLAME, Parent = card }, {
-	new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ KP(0, 0.3), KP(1, 1) }) }),
-})
--- rays behind the statue (anime style)
-local rays = new("Frame", {
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.new(0.5, 0, 0, 150),
-	Size = UDim2.fromOffset(10, 10),
-	BackgroundTransparency = 1,
-	Parent = card,
-})
-for i = 1, 8 do
-	new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(26, 560),
-		Rotation = i * 22.5,
-		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 0.86,
-		Parent = rays,
-	}, {
-		new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ KP(0, 1), KP(0.5, 0), KP(1, 1) }) }),
-	})
-end
-
+local previewBg = stripe(cardHolder, 0, 0, 158, 158, ACCENT)
+new("UIGradient", { Rotation = 65, Color = ColorSequence.new(WHITE, SURFACE), Parent = previewBg })
 local viewport = new("ViewportFrame", {
-	Size = UDim2.new(1, 0, 0, 300),
+	Size = UDim2.fromScale(1, 1),
 	BackgroundTransparency = 1,
-	Ambient = Color3.fromRGB(150, 150, 170),
-	LightColor = Color3.fromRGB(255, 246, 230),
+	Ambient = Color3.fromRGB(190, 190, 202),
+	LightColor = Color3.fromRGB(255, 248, 232),
 	LightDirection = Vector3.new(-0.4, -1, 0.7),
-	Parent = card,
+	Parent = previewBg,
 })
 local vpCam = new("Camera", { FieldOfView = 32, Parent = viewport })
 viewport.CurrentCamera = vpCam
-
-label({
-	Position = UDim2.fromOffset(24, 304),
-	Size = UDim2.fromOffset(332, 22),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextSize = 18,
-	Text = "YOUR HERO",
-	TextColor3 = GOLD,
-	Parent = card,
-})
-local cardName = label({
-	Position = UDim2.fromOffset(22, 324),
-	Size = UDim2.fromOffset(340, 58),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	FontFace = F.Title,
-	TextSize = 50,
-	Text = "",
-	Parent = card,
-}, { stroke(INK, 4) })
+local cardName = caption(cardHolder, "", 178, 10, 262, 48, 36, WHITE, F.Title)
+local trait = caption(cardHolder, "", 178, 60, 264, 24, 17, MUTED)
 local cardDesc = label({
-	Position = UDim2.fromOffset(24, 384),
-	Size = UDim2.fromOffset(332, 46),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextYAlignment = Enum.TextYAlignment.Top,
-	TextWrapped = true,
+	Position = UDim2.fromOffset(178, 86),
+	Size = UDim2.fromOffset(266, 68),
 	FontFace = F.Body,
 	TextSize = 17,
+	TextWrapped = true,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
 	TextColor3 = SOFT,
 	Text = "",
-	Parent = card,
+	Parent = cardHolder,
 })
-
+stripe(cardHolder, 0, 158, 462, 1, SURFACE)
 local function skillRow(y: number, key: string)
-	local row = new("Frame", {
-		Position = UDim2.fromOffset(18, y),
-		Size = UDim2.fromOffset(344, 58),
-		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 0.93,
-		Parent = card,
-	}, { corner(12) })
-	local badge = keyBadge(key, WHITE, 34)
-	badge.Position = UDim2.fromOffset(10, 12)
-	badge.Parent = row
-	local icon = label({ Position = UDim2.fromOffset(50, 9), Size = UDim2.fromOffset(40, 40), FontFace = F.Body, TextSize = 30, Text = "", Parent = row })
-	local name = label({
-		Position = UDim2.fromOffset(94, 6),
-		Size = UDim2.fromOffset(240, 24),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextSize = 20,
-		Text = "",
-		Parent = row,
-	})
-	local desc = label({
-		Position = UDim2.fromOffset(94, 30),
-		Size = UDim2.fromOffset(244, 20),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		FontFace = F.Body,
-		TextSize = 14,
-		TextColor3 = Color3.fromRGB(196, 190, 216),
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Text = "",
-		Parent = row,
-	})
-	return { badge = badge, icon = icon, name = name, desc = desc }
+	local badge = keyBadge(key, WHITE, 32)
+	badge.Position = UDim2.fromOffset(16, y)
+	badge.Parent = cardHolder
+	return {
+		badge = badge,
+		name = caption(cardHolder, "", 62, y, 310, 32, 21, WHITE),
+		desc = label({
+			Position = UDim2.fromOffset(62, y + 32),
+			Size = UDim2.fromOffset(382, 48),
+			FontFace = F.Body,
+			TextScaled = true,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			TextColor3 = SOFT,
+			Text = "",
+			Parent = cardHolder,
+		}, { new("UITextSizeConstraint", { MaxTextSize = 17 }) }),
+		cd = caption(cardHolder, "", 395, y, 48, 32, 18, MUTED, F.Label, Enum.TextXAlignment.Right),
+	}
 end
-local cardRows = { E = skillRow(438, "E"), R = skillRow(502, "R") }
+local cardRows = { E = skillRow(170, "E"), R = skillRow(258, "R") }
 
-local previewModel: PVInstance? = nil
-local function setPreview(hero: any)
-	if previewModel then
-		previewModel:Destroy()
-		previewModel = nil
-	end
+local function statueInto(vp: ViewportFrame, cam: Camera, hero: any): PVInstance?
 	local src = ReplicatedStorage:FindFirstChild("HeroStatues")
 	local statue = src and src:FindFirstChild(hero.Name)
 	if not statue or not statue:IsA("PVInstance") then
-		return
+		return nil
 	end
 	local m = statue:Clone() :: PVInstance
 	m:PivotTo(CFrame.identity)
-	m.Parent = viewport
+	m.Parent = vp
 	local cf, size
 	if m:IsA("Model") then
 		cf, size = m:GetBoundingBox()
@@ -546,114 +387,55 @@ local function setPreview(hero: any)
 		cf, size = (m :: BasePart).CFrame, (m :: BasePart).Size
 	end
 	local center = cf.Position
-	local dist = (size.Y * 0.5 + 0.7) / math.tan(math.rad(vpCam.FieldOfView) / 2)
-	-- the statue faces -Z, so the camera goes in front of it
-	vpCam.CFrame = CFrame.lookAt(center + Vector3.new(0, size.Y * 0.05, -dist), center)
-	previewModel = m
+	local half = math.tan(math.rad(cam.FieldOfView) / 2)
+	-- Crop to the upper body and face the front of the statue.
+	local focus = center + Vector3.new(0, size.Y * 0.28, 0)
+	local dist = (size.Y * 0.27) / half
+	cam.CFrame = CFrame.lookAt(focus + Vector3.new(0, size.Y * 0.03, -dist), focus)
+	return m
+end
+
+local previewModel: PVInstance? = nil
+local function setPreview(hero: any)
+	if previewModel then
+		previewModel:Destroy()
+	end
+	previewModel = statueInto(viewport, vpCam, hero)
 end
 
 ---------------------------------------------------------------------
--- ARENA: bottom left, health and abilities
----------------------------------------------------------------------
-local STACK_POS = UDim2.new(0, 36, 1, -150)
+-- Combat deck
+local STACK_POS = UDim2.new(0.5, 0, 1, -30)
 local stack = new("Frame", {
-	Name = "Abilities",
-	AnchorPoint = Vector2.new(0, 1),
+	Name = "CombatDeck",
+	AnchorPoint = Vector2.new(0.5, 1),
 	Position = STACK_POS,
-	Size = UDim2.fromOffset(560, 264),
-	BackgroundTransparency = 1,
+	Size = UDim2.fromOffset(696, 184),
+	BackgroundColor3 = INK,
+	BackgroundTransparency = 0.06,
 	Parent = arenaLayer,
-})
-
--- health bar with a heart in a diamond
-local HP_SEQ = ColorSequence.new(Color3.fromRGB(255, 96, 104), Color3.fromRGB(196, 18, 44))
-local HP_LOW_SEQ = ColorSequence.new(Color3.fromRGB(255, 160, 90), Color3.fromRGB(220, 60, 20))
-local hpBar = new("Frame", {
-	Position = UDim2.fromOffset(30, 6),
-	Size = UDim2.fromOffset(430, 40),
-	BackgroundColor3 = Color3.fromRGB(44, 8, 14),
-	Parent = stack,
-}, { corner(8), border(INK, 3) })
-local hpLag = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(255, 226, 205), Parent = hpBar }, { corner(8) })
-local hpFill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, Parent = hpBar }, { corner(8) })
-local hpGrad = new("UIGradient", { Rotation = 90, Color = HP_SEQ, Parent = hpFill })
-new("Frame", {
-	Position = UDim2.fromOffset(6, 4),
-	Size = UDim2.new(1, -12, 0, 10),
-	BackgroundColor3 = WHITE,
-	BackgroundTransparency = 0.72,
-	Parent = hpFill,
-}, { corner(5) })
-local hpText = label({
-	Size = UDim2.fromScale(1, 1),
-	FontFace = F.Title,
-	TextSize = 28,
-	Text = "100",
-	ZIndex = 3,
-	Parent = hpBar,
-}, { stroke(INK, 3) })
-new("Frame", {
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromOffset(30, 26),
-	Size = UDim2.fromOffset(48, 48),
-	Rotation = 45,
-	BackgroundColor3 = WHITE,
-	ZIndex = 4,
-	Parent = stack,
-}, {
-	corner(8),
-	border(INK, 3),
-	new("UIGradient", { Rotation = 45, Color = ColorSequence.new(Color3.fromRGB(255, 120, 130), Color3.fromRGB(160, 8, 36)) }),
-})
-label({
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromOffset(30, 27),
-	Size = UDim2.fromOffset(44, 44),
-	FontFace = F.Title,
-	TextSize = 30,
-	Text = "♥",
-	ZIndex = 5,
-	Parent = stack,
-}, { stroke(INK, 2.5) })
-
--- "Abilities:" and the hero name
-local abilLabel = label({
-	Position = UDim2.fromOffset(4, 56),
-	Size = UDim2.fromOffset(540, 38),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	FontFace = F.Title,
-	TextSize = 30,
-	RichText = true,
-	Text = "Abilities:",
-	Parent = stack,
-}, { stroke(INK, 3) })
-
--- M1 / Q / E / R diamonds with names
-local abilRow = new("Frame", {
-	Position = UDim2.fromOffset(0, 96),
-	Size = UDim2.fromOffset(560, 168),
-	BackgroundTransparency = 1,
-	Parent = stack,
-}, {
-	new("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		Padding = UDim.new(0, 4),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}),
-})
+}, { corner(10), border(WHITE, 1, 0.8) })
+local abilLabel = caption(stack, "", 18, 6, 204, 36, 24, WHITE, F.Title)
+local combatStatus = caption(stack, "", 228, 6, 240, 36, 18, ACCENT, F.Label, Enum.TextXAlignment.Center)
+local hpText = caption(stack, "", 474, 6, 204, 36, 24, WHITE, F.Title, Enum.TextXAlignment.Right)
+local HP_SEQ = ColorSequence.new(Color3.fromRGB(64, 221, 178), ACCENT)
+local HP_LOW_SEQ = ColorSequence.new(Color3.fromRGB(241, 56, 80), FLAME)
+local hpBar = stripe(stack, 18, 46, 660, 14, SURFACE)
+local hpLag = stripe(hpBar, 0, 0, 660, 14, WHITE)
+local hpFill = stripe(hpBar, 0, 0, 660, 14, WHITE)
+hpLag.Size, hpFill.Size = UDim2.fromScale(1, 1), UDim2.fromScale(1, 1)
+local hpGrad = new("UIGradient", { Color = HP_SEQ, Parent = hpFill })
+for i = 1, 9 do
+	stripe(hpBar, i * 66 - 1, 0, 2, 14, INK).ZIndex = 2
+end
 
 type Slot = {
 	scale: UIScale,
-	fill: UIGradient,
-	shade: Frame,
-	shadeGrad: UIGradient,
+	accent: Frame,
 	key: TextLabel,
-	keyStroke: UIStroke,
 	cdText: TextLabel,
 	flash: Frame,
 	glow: Frame,
-	border: UIStroke,
-	borderGrad: UIGradient?,
 	name: TextLabel,
 	baseName: string,
 	readyAt: number,
@@ -661,153 +443,46 @@ type Slot = {
 	ready: boolean,
 }
 local slots: { [string]: Slot } = {}
-local DARK_SEQ = ColorSequence.new(Color3.fromRGB(70, 70, 92), Color3.fromRGB(18, 16, 30))
 
-local function makeSlot(key: string, keyText: string, order: number, ult: boolean)
-	local size = if ult then 88 else 78
-	local holder = new("Frame", {
+local function makeSlot(key: string, keyText: string, order: number)
+	local panel = new("Frame", {
 		Name = key,
-		LayoutOrder = order,
-		Size = UDim2.fromOffset(132, 168),
-		BackgroundTransparency = 1,
-		Parent = abilRow,
-	})
-	-- unrotated frame holding the diamond and the letter; this is what pops on press
-	local box = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(66, 64),
-		Size = UDim2.fromOffset(size * 1.42, size * 1.42),
-		BackgroundTransparency = 1,
-		Parent = holder,
-	})
-	local scale = new("UIScale", { Parent = box })
-	-- gold glow: the ability can be pressed again
-	local glow = new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(size + 18, size + 18),
-		Rotation = 45,
-		BackgroundColor3 = GOLD,
-		BackgroundTransparency = 0.3,
-		Visible = false,
-		Parent = box,
-	}, { corner(13) })
-	local diamond = new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(size, size),
-		Rotation = 45,
-		BackgroundColor3 = WHITE,
-		Parent = box,
-	}, { corner(10) })
-	local fill = new("UIGradient", { Rotation = 45, Color = DARK_SEQ, Parent = diamond })
-	-- shine on top
-	new("Frame", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = WHITE,
-		BackgroundTransparency = 0.55,
-		Parent = diamond,
-	}, {
-		corner(10),
-		new("UIGradient", { Rotation = 45, Transparency = NumberSequence.new({ KP(0, 0.2), KP(0.45, 1), KP(1, 1) }) }),
-	})
-	-- cooldown shade: melts from top to bottom
-	local shade = new("Frame", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.new(0, 0, 0),
-		BackgroundTransparency = 0.3,
-		Visible = false,
-		Parent = diamond,
-	}, { corner(10) })
-	local shadeGrad = new("UIGradient", { Rotation = 45, Parent = shade })
-	local flash = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, Parent = diamond }, { corner(10) })
-	local borderStroke = border(WHITE, if ult then 4 else 3)
-	borderStroke.Parent = diamond
-	local borderGrad = nil
-	if ult then
-		borderGrad = new("UIGradient", { Parent = borderStroke })
-	end
-	local keyStroke = stroke(INK, 3.5)
-	local keyLabel = label({
-		Size = UDim2.fromScale(1, 1),
-		FontFace = F.Title,
-		TextSize = if ult then 44 else 38,
-		Text = keyText,
-		Parent = box,
-	}, { keyStroke })
-	local cdText = label({
-		Size = UDim2.fromScale(1, 1),
-		FontFace = F.Title,
-		TextSize = if ult then 42 else 38,
-		Text = "",
-		TextColor3 = Color3.fromRGB(255, 236, 160),
-		Parent = box,
-	}, { stroke(INK, 3.5) })
-	local name = label({
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 126),
-		Size = UDim2.fromOffset(138, 44),
-		FontFace = F.Title,
-		TextSize = 18,
-		LineHeight = 0.9,
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		Text = "",
-		Parent = holder,
-	}, { stroke(INK, 2.5) })
+		Position = UDim2.fromOffset(96 + (order - 1) * 168, 122),
+		Size = UDim2.fromOffset(156, 92),
+		BackgroundColor3 = SURFACE,
+		Parent = stack,
+	}, { corner(6) })
+	local glow = stripe(panel, 0, 0, 156, 92, GOLD)
+	glow.Visible = false
+	new("UICorner", { CornerRadius = UDim.new(0, 6), Parent = glow })
+	local accent = stripe(panel, 0, 0, 156, 4, MUTED)
+	local hotkey = caption(panel, keyText, 12, 8, 72, 40, 26, WHITE, F.Title)
+	local timer = caption(panel, "", 73, 8, 71, 40, 24, MUTED, F.Label, Enum.TextXAlignment.Right)
+	local name = caption(panel, "", 12, 46, 132, 38, 20, SOFT)
+	local flash = stripe(panel, 0, 0, 156, 92, WHITE)
+	flash.BackgroundTransparency = 1
 	slots[key] = {
-		scale = scale,
-		fill = fill,
-		shade = shade,
-		shadeGrad = shadeGrad,
-		key = keyLabel,
-		keyStroke = keyStroke,
-		cdText = cdText,
-		flash = flash,
-		glow = glow,
-		border = borderStroke,
-		borderGrad = borderGrad,
-		name = name,
-		baseName = "",
-		readyAt = 0,
-		total = 0,
-		ready = true,
+		scale = new("UIScale", { Parent = panel }),
+		accent = accent, key = hotkey, cdText = timer, flash = flash, glow = glow, name = name,
+		baseName = "", readyAt = 0, total = 0, ready = true,
 	}
 end
-
-makeSlot("M1", "M1", 1, false)
-makeSlot("Q", "Q", 2, false)
-makeSlot("E", "E", 3, false)
-makeSlot("R", "R", 4, true)
 
 local function styleSlot(key: string, name: string, color: Color3?)
 	local s = slots[key]
 	s.name.Text = name
 	s.baseName = name
-	if color then
-		s.fill.Color = ColorSequence.new(color:Lerp(WHITE, 0.1), color:Lerp(Color3.new(0, 0, 0), 0.62))
-	else
-		s.fill.Color = DARK_SEQ
-	end
-	if s.borderGrad then
-		local c = color or WHITE
-		s.borderGrad.Color = ColorSequence.new({ CK(0, c), CK(0.5, WHITE), CK(1, c) })
-	end
+	s.accent.BackgroundColor3 = color or MUTED
 end
+makeSlot("M1", "LMB", 1)
+makeSlot("Q", "Q", 2)
+makeSlot("E", "E", 3)
+makeSlot("R", "R", 4)
 styleSlot("M1", "Punch")
 styleSlot("Q", "Dash")
 styleSlot("E", "—")
-styleSlot("R", "—")
-
--- how much shade is left: the top is clear (p passed), the bottom is still dark
-local function shadeSeq(p: number): NumberSequence
-	if p <= 0.002 then
-		return NumberSequence.new(0)
-	elseif p >= 0.998 then
-		return NumberSequence.new(1)
-	end
-	return NumberSequence.new({ KP(0, 1), KP(p, 1), KP(math.min(p + 0.002, 0.999), 0), KP(1, 0) })
-end
+styleSlot("R", "—", ACCENT)
 
 ---------------------------------------------------------------------
 -- ARENA: transformation timer and hero meter, above the health bar
@@ -838,7 +513,7 @@ local formEnd, formName = 0, ""
 
 local meterHolder = new("Frame", {
 	Name = "Meter",
-	Position = UDim2.fromOffset(250, -48),
+	Position = UDim2.fromOffset(486, -48),
 	Size = UDim2.fromOffset(210, 40),
 	BackgroundTransparency = 1,
 	Visible = false,
@@ -862,67 +537,43 @@ local meterFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 
 local meterGrad = new("UIGradient", { Rotation = 90, Parent = meterFill })
 
 ---------------------------------------------------------------------
--- Menu tiles at the bottom left (Heroes / Lobby / Settings)
----------------------------------------------------------------------
+-- Navigation
 local tiles = new("Frame", {
 	Name = "Menu",
 	AnchorPoint = Vector2.new(0, 1),
-	Position = UDim2.new(0, 36, 1, -30),
-	Size = UDim2.fromOffset(0, 104),
-	AutomaticSize = Enum.AutomaticSize.X,
+	Position = UDim2.new(0, 30, 1, -32),
+	Size = UDim2.fromOffset(348, 52),
 	BackgroundTransparency = 1,
 	ZIndex = 2,
 	Parent = root,
 }, {
 	new("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
-		VerticalAlignment = Enum.VerticalAlignment.Bottom,
-		Padding = UDim.new(0, 14),
+		Padding = UDim.new(0, 8),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}),
 })
 
-local function tile(id: string, title: string, icon: string, color: Color3, order: number, onClick: () -> ()): TextButton
+local function tile(id: string, title: string, order: number, onClick: () -> ()): TextButton
 	local b = new("TextButton", {
 		Name = id,
 		LayoutOrder = order,
-		Size = UDim2.fromOffset(104, 104),
-		BackgroundColor3 = WHITE,
+		Size = UDim2.fromOffset(110, 52),
+		BackgroundColor3 = PANEL,
 		AutoButtonColor = false,
-		Text = "",
-		Parent = tiles,
-	}, { corner(10), border(INK, 3) })
-	new("UIGradient", {
-		Rotation = 90,
-		Color = ColorSequence.new(color:Lerp(WHITE, 0.12), color:Lerp(Color3.new(0, 0, 0), 0.5)),
-		Parent = b,
-	})
-	new("Frame", {
-		Position = UDim2.fromOffset(6, 6),
-		Size = UDim2.new(1, -12, 1, -12),
-		BackgroundTransparency = 1,
-		Parent = b,
-	}, { corner(7), border(WHITE, 2, 0.6) })
-	label({
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.fromOffset(70, 64),
-		FontFace = F.Body,
-		TextSize = 50,
-		Text = icon,
-		Parent = b,
-	})
-	label({
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -3),
-		Size = UDim2.fromOffset(98, 28),
-		FontFace = F.Title,
-		TextScaled = true,
 		Text = title,
-		Parent = b,
-	}, { stroke(INK, 3), new("UITextSizeConstraint", { MaxTextSize = 21 }) })
-	local sc = new("UIScale", { Parent = b })
-	hoverButton(b, sc, onClick)
+		FontFace = F.Label,
+		TextSize = 18,
+		TextColor3 = WHITE,
+		Parent = tiles,
+	}, { corner(6), border(WHITE, 1, 0.8) })
+	b.MouseEnter:Connect(function()
+		tween(b, 0.12, { BackgroundColor3 = SURFACE, TextColor3 = ACCENT })
+	end)
+	b.MouseLeave:Connect(function()
+		tween(b, 0.12, { BackgroundColor3 = PANEL, TextColor3 = WHITE })
+	end)
+	b.Activated:Connect(onClick)
 	return b
 end
 
@@ -944,7 +595,7 @@ showPanel = function(p: Frame)
 	end
 	openPanel = p
 	p.Visible = true
-	pop(panelScales[p], 0.75, 0.28)
+	pop(panelScales[p], 0.94, 0.22)
 end
 local function togglePanel(p: Frame)
 	if p.Visible then
@@ -965,21 +616,15 @@ local function makePanel(id: string, title: string, w: number, h: number): (Fram
 		Visible = false,
 		ZIndex = 20,
 		Parent = overLayer,
-	}, { corner(22), border(WHITE, 2, 0.55) })
+	}, { corner(10), border(WHITE, 1, 0.75) })
 	panelScales[p] = new("UIScale", { Parent = p })
-	label({
-		Position = UDim2.fromOffset(0, 16),
-		Size = UDim2.new(1, 0, 0, 56),
-		FontFace = F.Title,
-		TextSize = 46,
-		Text = Config.Upper(title),
-		Parent = p,
-	}, { gradient(WHITE, GOLD), stroke(INK, 4) })
+	stripe(p, 26, 25, 6, 37, ACCENT).Rotation = 14
+	caption(p, Config.Upper(title), 48, 14, w - 150, 58, 38, WHITE, F.Title)
 	local close = new("TextButton", {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -16, 0, 16),
 		Size = UDim2.fromOffset(52, 52),
-		BackgroundColor3 = Color3.fromRGB(225, 60, 72),
+		BackgroundColor3 = SURFACE,
 		AutoButtonColor = false,
 		Text = "",
 		Parent = p,
@@ -997,9 +642,9 @@ local function makePanel(id: string, title: string, w: number, h: number): (Fram
 	return p, content
 end
 
--- heroes window: round medallions with the 3D statue
+-- Fighter selection
 local heroContent: Frame
-heroPanel, heroContent = makePanel("HeroesPanel", "Heroes", 900, 650)
+heroPanel, heroContent = makePanel("HeroesPanel", "Choose your fighter", 1192, 662)
 local heroGrid = new("ScrollingFrame", {
 	Size = UDim2.fromScale(1, 1),
 	BackgroundTransparency = 1,
@@ -1011,46 +656,15 @@ local heroGrid = new("ScrollingFrame", {
 	Parent = heroContent,
 }, {
 	new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(190, 262),
-		CellPadding = UDim2.fromOffset(18, 18),
+		CellSize = UDim2.fromOffset(268, 532),
+		CellPadding = UDim2.fromOffset(16, 16),
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}),
 	new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) }),
 })
-local heroCards: { [string]: { text: TextLabel, grad: UIGradient } } = {}
-local SELECT_BLUE = ColorSequence.new(Color3.fromRGB(110, 190, 255), Color3.fromRGB(30, 92, 210))
-local SELECT_GREEN = ColorSequence.new(Color3.fromRGB(110, 240, 140), Color3.fromRGB(20, 150, 70))
-
--- put the hero statue into a ViewportFrame (bust = upper body only, for medallions)
-local function statueInto(vp: ViewportFrame, cam: Camera, hero: any, bust: boolean): PVInstance?
-	local src = ReplicatedStorage:FindFirstChild("HeroStatues")
-	local statue = src and src:FindFirstChild(hero.Name)
-	if not statue or not statue:IsA("PVInstance") then
-		return nil
-	end
-	local m = statue:Clone() :: PVInstance
-	m:PivotTo(CFrame.identity)
-	m.Parent = vp
-	local cf, size
-	if m:IsA("Model") then
-		cf, size = m:GetBoundingBox()
-	else
-		cf, size = (m :: BasePart).CFrame, (m :: BasePart).Size
-	end
-	local center = cf.Position
-	local half = math.tan(math.rad(cam.FieldOfView) / 2)
-	if bust then
-		-- upper ~45% of the figure: head and shoulders
-		local focus = center + Vector3.new(0, size.Y * 0.28, 0)
-		local dist = (size.Y * 0.27) / half
-		cam.CFrame = CFrame.lookAt(focus + Vector3.new(0, size.Y * 0.03, -dist), focus)
-	else
-		local dist = (size.Y * 0.5 + 0.7) / half
-		cam.CFrame = CFrame.lookAt(center + Vector3.new(0, size.Y * 0.05, -dist), center)
-	end
-	return m
-end
+local heroCards: { [string]: TextButton } = {}
+local SELECT_GREEN = ColorSequence.new(Color3.fromRGB(47, 165, 142), Color3.fromRGB(21, 111, 98))
 
 local function buildHeroCards()
 	for _, c in heroGrid:GetChildren() do
@@ -1060,84 +674,75 @@ local function buildHeroCards()
 	end
 	table.clear(heroCards)
 	for _, hero in heroes do
-		local cardF = new("Frame", {
+		local card = new("Frame", {
 			Name = hero.Id,
 			LayoutOrder = hero.Order or 99,
-			BackgroundColor3 = WHITE,
-			BackgroundTransparency = 0.93,
+			BackgroundColor3 = SURFACE,
 			Parent = heroGrid,
-		}, { corner(16) })
-		local medal = new("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 12),
-			Size = UDim2.fromOffset(150, 150),
-			BackgroundColor3 = WHITE,
-			Parent = cardF,
-		}, {
-			corner(),
-			new("UIGradient", {
-				Rotation = 90,
-				Color = ColorSequence.new(hero.Color:Lerp(WHITE, 0.35), hero.Color:Lerp(Color3.new(0, 0, 0), 0.4)),
-			}),
-		})
+		}, { corner(7) })
+		local portrait = stripe(card, 0, 0, 268, 264, hero.Color)
+		new("UIGradient", { Rotation = 65, Color = ColorSequence.new(WHITE, PANEL), Parent = portrait })
 		local vp = new("ViewportFrame", {
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
-			Ambient = Color3.fromRGB(160, 160, 175),
+			Ambient = Color3.fromRGB(185, 185, 198),
 			LightColor = Color3.fromRGB(255, 246, 230),
 			LightDirection = Vector3.new(-0.4, -1, 0.7),
-			Parent = medal,
+			Parent = portrait,
 		})
 		local cam = new("Camera", { FieldOfView = 30, Parent = vp })
 		vp.CurrentCamera = cam
-		if not statueInto(vp, cam, hero, true) then
-			label({ Size = UDim2.fromScale(1, 1), FontFace = F.Body, TextSize = 70, Text = hero.E.Icon or "❔", Parent = medal })
+		if not statueInto(vp, cam, hero) then
+			caption(portrait, hero.E.Icon or "?", 0, 0, 268, 264, 76, WHITE, F.Body, Enum.TextXAlignment.Center)
 		end
-		new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = medal }, { corner(), border(WHITE, 4) })
-		if hero.New then
-			label({
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0.5, 0, 0, 14),
-				Size = UDim2.fromOffset(120, 26),
-				FontFace = F.Title,
-				TextSize = 22,
-				Text = "NEW",
-				TextColor3 = Color3.fromRGB(255, 222, 60),
-				Parent = cardF,
-			}, { stroke(INK, 2.5) })
+		local number = stripe(card, 12, 12, 48, 30, INK)
+		caption(number, string.format("%02d", hero.Order or 0), 0, 0, 48, 30, 18, WHITE, F.Title, Enum.TextXAlignment.Center)
+		stripe(card, 0, 264, 268, 5, hero.Color)
+		caption(card, Config.Upper(hero.Name), 16, 277, 236, 50, 36, WHITE, F.Title)
+		for i, slot in { "E", "R" } do
+			local ability = hero[slot]
+			local y = 332 + (i - 1) * 34
+			caption(card, slot, 16, y, 24, 30, 19, hero.Color:Lerp(WHITE, 0.48), F.Title)
+			caption(card, ability.Name, 46, y, 164, 30, 19, WHITE)
+			caption(card, ability.Cooldown .. "s", 210, y, 42, 30, 17, MUTED, F.Label, Enum.TextXAlignment.Right)
 		end
-		label({
-			Position = UDim2.fromOffset(0, 166),
-			Size = UDim2.new(1, 0, 0, 36),
-			FontFace = F.Title,
+		local desc = label({
+			Position = UDim2.fromOffset(16, 404),
+			Size = UDim2.fromOffset(236, 56),
+			Text = hero.Description,
+			FontFace = F.Body,
+			TextWrapped = true,
 			TextScaled = true,
-			Text = Config.Upper(hero.Name),
-			Parent = cardF,
-		}, { stroke(INK, 3), new("UITextSizeConstraint", { MaxTextSize = 28 }) })
+			TextColor3 = SOFT,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Parent = card,
+		}, { new("UITextSizeConstraint", { MaxTextSize = 17 }) })
+		desc.TextYAlignment = Enum.TextYAlignment.Top
 		local btn = new("TextButton", {
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, -10),
-			Size = UDim2.fromOffset(164, 44),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(134, 493),
+			Size = UDim2.fromOffset(236, 50),
 			BackgroundColor3 = WHITE,
 			AutoButtonColor = false,
-			Text = "",
-			Parent = cardF,
-		}, { corner(10), border(INK, 3) })
-		local grad = new("UIGradient", { Rotation = 90, Color = SELECT_BLUE, Parent = btn })
-		local bt = label({ Size = UDim2.fromScale(1, 1), FontFace = F.Title, TextSize = 24, Text = "EQUIP", Parent = btn }, { stroke(INK, 2.5) })
+			Text = "EQUIP",
+			FontFace = F.Title,
+			TextColor3 = INK,
+			TextSize = 20,
+			Parent = card,
+		}, { corner(5) })
 		hoverButton(btn, new("UIScale", { Parent = btn }), function()
 			menu("pick", hero.Id)
 			hidePanel(heroPanel)
 		end)
-		heroCards[hero.Id] = { text = bt, grad = grad }
+		heroCards[hero.Id] = btn
 	end
 end
 
 local function refreshHeroCards()
-	for id, c in heroCards do
+	for id, button in heroCards do
 		local mine = currentHero ~= nil and currentHero.Id == id
-		c.text.Text = if mine then "EQUIPPED ✓" else "EQUIP"
-		c.grad.Color = if mine then SELECT_GREEN else SELECT_BLUE
+		button.Text = if mine then "EQUIPPED" else "EQUIP"
+		button.BackgroundColor3 = if mine then ACCENT else SOFT
 	end
 end
 
@@ -1188,20 +793,16 @@ toggleRow(1, "Screen shake", "Shake")
 toggleRow(2, "Damage numbers", "DamageNumbers")
 toggleRow(3, "Hit flashes", "Flashes")
 
-local heroesTile = tile("Heroes", "Heroes", "🦸", Color3.fromRGB(240, 170, 40), 1, function()
+local heroesTile = tile("Heroes", "HEROES", 1, function()
 	togglePanel(heroPanel)
 end)
-local lobbyTile = tile("Lobby", "Lobby", "🏠", Color3.fromRGB(225, 70, 70), 1, function()
+local lobbyTile = tile("Lobby", "LOBBY", 1, function()
 	menu("lobby")
 end)
-local emotesTile = tile("Emotes", "Emotes", "💃", Color3.fromRGB(230, 80, 160), 2, function()
+tile("Emotes", "EMOTES  [B]", 2, function()
 	HUD.ToggleEmotes()
 end)
-local emotesKey = keyBadge("B", GOLD, 30)
-emotesKey.AnchorPoint = Vector2.new(1, 0)
-emotesKey.Position = UDim2.new(1, 8, 0, -8)
-emotesKey.Parent = emotesTile
-tile("Settings", "Settings", "⚙️", Color3.fromRGB(140, 80, 230), 3, function()
+tile("Settings", "SETTINGS", 3, function()
 	togglePanel(settingsPanel)
 end)
 heroesTile.Visible = false
@@ -1210,162 +811,156 @@ lobbyTile.Visible = false
 ---------------------------------------------------------------------
 -- Ping at the top, next to the Roblox buttons
 ---------------------------------------------------------------------
-local pingPill = new("Frame", {
-	Name = "Ping",
-	Size = UDim2.fromOffset(0, 44),
-	AutomaticSize = Enum.AutomaticSize.X,
-	BackgroundColor3 = Color3.fromRGB(12, 12, 20),
-	BackgroundTransparency = 0.3,
-	ZIndex = 2,
-	Parent = root,
-}, { corner(22), padding(18) })
-local pingText = label({
-	Size = UDim2.fromScale(0, 1),
-	AutomaticSize = Enum.AutomaticSize.X,
-	FontFace = F.Label,
-	TextSize = 24,
-	RichText = true,
-	Text = "📶  — ms",
-	Parent = pingPill,
-})
-local function placePing()
-	local inset = GuiService.TopbarInset
-	local s = rootScale.Scale
-	if inset.Width > 0 then
-		local y = inset.Min.Y + (inset.Height - 44 * s) / 2
-		pingPill.Position = UDim2.fromOffset((inset.Min.X + 8) / s, math.max(y, 4) / s)
-	else
-		pingPill.Position = UDim2.fromOffset(12, 12)
+do
+	local pingPill = new("Frame", {
+		Name = "Ping",
+		Size = UDim2.fromOffset(0, 44),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Color3.fromRGB(12, 12, 20),
+		BackgroundTransparency = 0.3,
+		ZIndex = 2,
+		Parent = root,
+	}, { corner(22), padding(18) })
+	local pingText = label({
+		Size = UDim2.fromScale(0, 1),
+		AutomaticSize = Enum.AutomaticSize.X,
+		FontFace = F.Label,
+		TextSize = 24,
+		RichText = true,
+		Text = "— ms",
+		Parent = pingPill,
+	})
+	local function placePing()
+		local inset = GuiService.TopbarInset
+		local s = rootScale.Scale
+		if inset.Width > 0 then
+			local y = inset.Min.Y + (inset.Height - 44 * s) / 2
+			pingPill.Position = UDim2.fromOffset((inset.Min.X + 8) / s, math.max(y, 4) / s)
+		else
+			pingPill.Position = UDim2.fromOffset(12, 12)
+		end
 	end
-end
-GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placePing)
-rootScale:GetPropertyChangedSignal("Scale"):Connect(placePing)
-placePing()
-task.spawn(function()
-	while true do
-		local ms = math.floor(player:GetNetworkPing() * 1000 + 0.5)
-		local color = if ms < 90 then "#7CFF9B" elseif ms < 180 then "#FFE27A" else "#FF7A7A"
-		pingText.Text = string.format('📶  <font color="%s">%d ms</font>', color, ms)
-		task.wait(1)
-	end
-end)
-
----------------------------------------------------------------------
--- Kill counter at the top right: your kills, pops on every new one
----------------------------------------------------------------------
-local killPill = new("Frame", {
-	Name = "Kills",
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -12, 0, 12),
-	Size = UDim2.fromOffset(0, 48),
-	AutomaticSize = Enum.AutomaticSize.X,
-	BackgroundColor3 = Color3.fromRGB(12, 12, 20),
-	BackgroundTransparency = 0.3,
-	ZIndex = 2,
-	Parent = root,
-}, {
-	corner(24),
-	padding(18),
-	border(GOLD, 2, 0.5),
-	new("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		Padding = UDim.new(0, 10),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}),
-})
-local killScale = new("UIScale", { Parent = killPill })
-label({
-	LayoutOrder = 1,
-	Size = UDim2.fromOffset(0, 48),
-	AutomaticSize = Enum.AutomaticSize.X,
-	FontFace = F.Body,
-	TextSize = 26,
-	Text = "💀",
-	Parent = killPill,
-})
-label({
-	LayoutOrder = 2,
-	Size = UDim2.fromOffset(0, 48),
-	AutomaticSize = Enum.AutomaticSize.X,
-	FontFace = F.Title,
-	TextSize = 22,
-	Text = "KILLS",
-	TextColor3 = Color3.fromRGB(255, 236, 200),
-	Parent = killPill,
-}, { stroke(INK, 2.5) })
-local killNum = label({
-	LayoutOrder = 3,
-	Size = UDim2.fromOffset(0, 48),
-	AutomaticSize = Enum.AutomaticSize.X,
-	FontFace = F.Title,
-	TextSize = 34,
-	Text = "0",
-	Parent = killPill,
-}, { stroke(INK, 3) })
-local KILL_SEQ = ColorSequence.new(WHITE, GOLD)
-local KILL_FLASH = ColorSequence.new(WHITE, Color3.fromRGB(255, 110, 90))
-local killGrad = new("UIGradient", { Rotation = 90, Color = KILL_SEQ, Parent = killNum })
-
--- in the top bar row, on the right (the ping sits on the left)
-local function placeKills()
-	local inset = GuiService.TopbarInset
-	local s = rootScale.Scale
-	if inset.Width > 0 then
-		local y = inset.Min.Y + (inset.Height - 48 * s) / 2
-		killPill.Position = UDim2.fromOffset((inset.Max.X - 8) / s, math.max(y, 4) / s)
-	else
-		killPill.Position = UDim2.new(1, -12, 0, 12)
-	end
-end
-GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeKills)
-rootScale:GetPropertyChangedSignal("Scale"):Connect(placeKills)
-placeKills()
-
-local killToken = 0
-local function setKills(n: number, fresh: boolean)
-	killNum.Text = tostring(n)
-	if not fresh then
-		return
-	end
-	killToken += 1
-	local my = killToken
-	pop(killScale, 1.45, 0.4)
-	killGrad.Color = KILL_FLASH
-	task.delay(0.45, function()
-		if my == killToken then
-			killGrad.Color = KILL_SEQ
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placePing)
+	rootScale:GetPropertyChangedSignal("Scale"):Connect(placePing)
+	placePing()
+	task.spawn(function()
+		while true do
+			local ms = math.floor(player:GetNetworkPing() * 1000 + 0.5)
+			local color = if ms < 90 then "#7CFF9B" elseif ms < 180 then "#FFE27A" else "#FF7A7A"
+			pingText.Text = string.format('<font color="%s">%d ms</font>', color, ms)
+			task.wait(1)
 		end
 	end)
-	-- "+1" drops out of the counter and fades
-	local plusStroke = stroke(INK, 3)
-	local plus = label({
+
+	---------------------------------------------------------------------
+	-- Kill counter at the top right: your kills, pops on every new one
+	---------------------------------------------------------------------
+	local killPill = new("Frame", {
+		Name = "Kills",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = killPill.Position + UDim2.fromOffset(-14, 40),
-		Size = UDim2.fromOffset(90, 44),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		FontFace = F.Comic,
-		TextSize = 44,
-		Text = "+1",
-		ZIndex = 3,
+		Position = UDim2.new(1, -12, 0, 12),
+		Size = UDim2.fromOffset(0, 48),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Color3.fromRGB(12, 12, 20),
+		BackgroundTransparency = 0.3,
+		ZIndex = 2,
 		Parent = root,
-	}, { plusStroke, gradient(WHITE, GOLD) })
-	tween(plus, 0.9, { Position = plus.Position + UDim2.fromOffset(0, 36), TextTransparency = 1 })
-	tween(plusStroke, 0.9, { Transparency = 1 })
-	task.delay(0.95, function()
-		plus:Destroy()
+	}, {
+		corner(24),
+		padding(18),
+		border(GOLD, 2, 0.5),
+		new("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 10),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	local killScale = new("UIScale", { Parent = killPill })
+	label({
+		LayoutOrder = 2,
+		Size = UDim2.fromOffset(0, 48),
+		AutomaticSize = Enum.AutomaticSize.X,
+		FontFace = F.Title,
+		TextSize = 22,
+		Text = "KILLS",
+		TextColor3 = Color3.fromRGB(255, 236, 200),
+		Parent = killPill,
+	}, { stroke(INK, 2.5) })
+	local killNum = label({
+		LayoutOrder = 3,
+		Size = UDim2.fromOffset(0, 48),
+		AutomaticSize = Enum.AutomaticSize.X,
+		FontFace = F.Title,
+		TextSize = 34,
+		Text = "0",
+		Parent = killPill,
+	}, { stroke(INK, 3) })
+	local KILL_SEQ = ColorSequence.new(WHITE, GOLD)
+	local KILL_FLASH = ColorSequence.new(WHITE, Color3.fromRGB(255, 110, 90))
+	local killGrad = new("UIGradient", { Rotation = 90, Color = KILL_SEQ, Parent = killNum })
+
+	-- in the top bar row, on the right (the ping sits on the left)
+	local function placeKills()
+		local inset = GuiService.TopbarInset
+		local s = rootScale.Scale
+		if inset.Width > 0 then
+			local y = inset.Min.Y + (inset.Height - 48 * s) / 2
+			killPill.Position = UDim2.fromOffset((inset.Max.X - 8) / s, math.max(y, 4) / s)
+		else
+			killPill.Position = UDim2.new(1, -12, 0, 12)
+		end
+	end
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeKills)
+	rootScale:GetPropertyChangedSignal("Scale"):Connect(placeKills)
+	placeKills()
+
+	local killToken = 0
+	local function setKills(n: number, fresh: boolean)
+		killNum.Text = tostring(n)
+		if not fresh then
+			return
+		end
+		killToken += 1
+		local my = killToken
+		pop(killScale, 1.45, 0.4)
+		killGrad.Color = KILL_FLASH
+		task.delay(0.45, function()
+			if my == killToken then
+				killGrad.Color = KILL_SEQ
+			end
+		end)
+		-- "+1" drops out of the counter and fades
+		local plusStroke = stroke(INK, 3)
+		local plus = label({
+			AnchorPoint = Vector2.new(1, 0),
+			Position = killPill.Position + UDim2.fromOffset(-14, 40),
+			Size = UDim2.fromOffset(90, 44),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			FontFace = F.Comic,
+			TextSize = 44,
+			Text = "+1",
+			ZIndex = 3,
+			Parent = root,
+		}, { plusStroke, gradient(WHITE, GOLD) })
+		tween(plus, 0.9, { Position = plus.Position + UDim2.fromOffset(0, 36), TextTransparency = 1 })
+		tween(plusStroke, 0.9, { Transparency = 1 })
+		task.delay(0.95, function()
+			plus:Destroy()
+		end)
+	end
+	task.spawn(function()
+		local stats = player:WaitForChild("leaderstats")
+		local kills = stats:WaitForChild("Kills") :: IntValue
+		local last = kills.Value
+		setKills(last, false)
+		kills.Changed:Connect(function(v: number)
+			setKills(v, v > last)
+			last = v
+		end)
 	end)
+
 end
-task.spawn(function()
-	local stats = player:WaitForChild("leaderstats")
-	local kills = stats:WaitForChild("Kills") :: IntValue
-	local last = kills.Value
-	setKills(last, false)
-	kills.Changed:Connect(function(v: number)
-		setKills(v, v > last)
-		last = v
-	end)
-end)
 
 ---------------------------------------------------------------------
 -- Emote wheel (B): emotes around a circle, the picked one in the middle
@@ -1661,18 +1256,19 @@ local feedOrder = 0
 local notice = new("Frame", {
 	Name = "Notice",
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.3),
-	Size = UDim2.fromOffset(1500, 180),
+	Position = UDim2.fromScale(0.5, 0.18),
+	Size = UDim2.fromOffset(850, 114),
 	BackgroundTransparency = 1,
 	Visible = false,
 	Parent = overLayer,
 })
 local noticeScale = new("UIScale", { Parent = notice })
-local noticeText = label({ Size = UDim2.new(1, 0, 0, 118), FontFace = F.Title, TextSize = 100, Text = "", Parent = notice })
+local noticeText = caption(notice, "", 0, 0, 850, 66, 54, WHITE, F.Title, Enum.TextXAlignment.Center)
+local noticeSize = noticeText:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
 local noticeGrad = new("UIGradient", { Rotation = 90, Color = ColorSequence.new(WHITE, GOLD), Parent = noticeText })
-local noticeStroke = stroke(INK, 6)
+local noticeStroke = stroke(INK, 3)
 noticeStroke.Parent = noticeText
-local noticeSub = label({ Position = UDim2.fromOffset(0, 118), Size = UDim2.new(1, 0, 0, 44), TextSize = 30, Text = "", Parent = notice })
+local noticeSub = label({ Position = UDim2.fromOffset(0, 62), Size = UDim2.new(1, 0, 0, 38), TextSize = 23, Text = "", Parent = notice })
 local noticeSubStroke = stroke(INK, 3)
 noticeSubStroke.Parent = noticeSub
 local noticeToken = 0
@@ -1766,13 +1362,8 @@ local deathToken = 0
 ---------------------------------------------------------------------
 -- API
 ---------------------------------------------------------------------
-local titleToken = 0
-local titleTweens: { Tween } = {}
-local refreshMeter: () -> () -- assigned below (hero meter)
-local TITLE_BIG = UDim2.new(0.5, 0, 0, 64)
-local TITLE_SMALL = UDim2.new(0.5, 0, 0, 12)
+local refreshMeter: () -> ()
 
--- "EQUIP / EQUIPPED" labels above statues (changed only on this player's screen)
 local function refreshStatueLabels()
 	local folder = workspace:FindFirstChild("LobbyHeroes")
 	if not folder then
@@ -1800,17 +1391,8 @@ task.spawn(function()
 	end
 end)
 
--- PLAY button and the line above it
 local function refreshPlay()
-	if currentHero then
-		playText.Text = "PLAY!"
-		playGrad.Color = PLAY_GREEN
-		setHint({ string.format('Equipped: <font color="#%s">%s</font>', currentHero.Color:Lerp(WHITE, 0.2):ToHex(), Config.Upper(currentHero.Name)) })
-	else
-		playText.Text = "PICK A HERO"
-		playGrad.Color = PLAY_BLUE
-		setHint({ "Walk up to a statue and press", { Key = "E" } })
-	end
+	playText.Text = if currentHero then "PLAY" else "PICK A HERO"
 end
 
 function HUD.Init(heroList: { [string]: any })
@@ -1832,28 +1414,9 @@ function HUD.SetMode(m: string)
 		hidePanel(openPanel)
 	end
 	if m == "arena" then
-		stack.Position = STACK_POS - UDim2.fromOffset(640, 0)
+		stack.Position = STACK_POS + UDim2.fromOffset(0, 96)
 		tween(stack, 0.5, { Position = STACK_POS }, Enum.EasingStyle.Back)
 	else
-		-- big title when entering the lobby, then it slides up and
-		-- shrinks so it doesn't cover the labels above the statues
-		titleToken += 1
-		local myTitle = titleToken
-		for _, t in titleTweens do
-			t:Cancel()
-		end
-		table.clear(titleTweens)
-		titleBox.Position = TITLE_BIG
-		titlePill.Visible = true
-		pop(titleScale, 0.6, 0.45)
-		task.delay(5, function()
-			if myTitle ~= titleToken or mode ~= "lobby" then
-				return
-			end
-			titlePill.Visible = false
-			table.insert(titleTweens, tween(titleScale, 0.5, { Scale = 0.5 }, Enum.EasingStyle.Quint))
-			table.insert(titleTweens, tween(titleBox, 0.5, { Position = TITLE_SMALL }, Enum.EasingStyle.Quint))
-		end)
 		cardHolder.Visible = currentHero ~= nil
 		if currentHero then
 			pop(cardScale, 0.7, 0.4)
@@ -1871,17 +1434,17 @@ function HUD.SetHero(hero: any)
 	local c = hero.Color
 	local c2 = hero.Color2 or WHITE
 	-- lobby card
-	cardBorder.Color = c
 	previewBg.BackgroundColor3 = c
 	cardName.Text = Config.Upper(hero.Name)
-	cardName.TextColor3 = c
-	cardDesc.Text = hero.Description or ""
+	cardName.TextColor3 = c:Lerp(WHITE, 0.42)
+	trait.Text = if hero.Passive then Config.Upper(hero.Passive.Name) else "FIGHTING STYLE"
+	cardDesc.Text = if hero.Passive then hero.Passive.Description else hero.Description
 	for slot, row in cardRows do
 		local ab = hero[slot]
 		row.badge.BackgroundColor3 = c
-		row.icon.Text = ab.Icon or ""
 		row.name.Text = ab.Name
 		row.desc.Text = ab.Description or ""
+		row.cd.Text = ab.Cooldown .. "s"
 	end
 	setPreview(hero)
 	if mode == "lobby" then
@@ -1893,7 +1456,8 @@ function HUD.SetHero(hero: any)
 	refreshHeroCards()
 	refreshStatueLabels()
 	-- arena
-	abilLabel.Text = string.format('Abilities:  <font color="#%s">%s</font>', c:Lerp(WHITE, 0.2):ToHex(), Config.Upper(hero.Name))
+	abilLabel.Text = Config.Upper(hero.Name)
+	abilLabel.TextColor3 = c:Lerp(WHITE, 0.42)
 	styleSlot("E", hero.E.Name, c)
 	styleSlot("R", hero.R.Name, c2:Lerp(c, 0.4))
 	styleSlot("M1", if hero.M1 and hero.M1.Name then hero.M1.Name else "Punch", if hero.M1 then c:Lerp(Color3.fromRGB(60, 60, 80), 0.6) else nil)
@@ -1913,12 +1477,12 @@ function HUD.SetHealth(h: number, max: number)
 	else
 		hpLag.Size = UDim2.fromScale(frac, 1)
 	end
-	hpText.Text = tostring(math.ceil(math.max(h, 0)))
+	hpText.Text = string.format("%d  /  %d HP", math.ceil(math.max(h, 0)), math.ceil(max))
 	hpGrad.Color = if frac > 0.3 then HP_SEQ else HP_LOW_SEQ
 	lowHp = frac > 0 and frac <= 0.3
 end
 
--- Start a slot cooldown (M1, Q, E, R). The diamond itself updates every frame.
+-- Start a slot cooldown. The progress strip updates every frame.
 function HUD.SetCooldown(key: string, duration: number)
 	local s = slots[key]
 	if not s then
@@ -1929,30 +1493,31 @@ function HUD.SetCooldown(key: string, duration: number)
 	s.ready = false
 end
 
--- The ability can be pressed again (window seconds): the diamond glows and the name changes
-local recastInfo: { [string]: { untilT: number } } = {}
+-- The ability can be pressed again (window seconds): the key lights up and the name changes
+local recastInfo: { [string]: { untilT: number, window: number } } = {}
 function HUD.SetRecast(key: string, window: number?, name: string?)
 	local s = slots[key]
 	if not s then
 		return
 	end
 	if window and window > 0 then
-		recastInfo[key] = { untilT = os.clock() + window }
+		recastInfo[key] = { untilT = os.clock() + window, window = window }
 		s.glow.Visible = true
 		s.name.Text = name or s.baseName
-		s.name.TextColor3 = GOLD
+		s.name.TextColor3 = INK
 		pop(s.scale, 1.25, 0.3)
 	else
 		recastInfo[key] = nil
 		s.glow.Visible = false
 		s.name.Text = s.baseName
-		s.name.TextColor3 = WHITE
+		s.name.TextColor3 = SOFT
 	end
 end
 
 -- Watch our own character: transformation (FormName/FormEnd) and meter (Meter)
 local watchConns: { RBXScriptConnection } = {}
 local watchedChar: Model? = nil
+local watchedHum: Humanoid? = nil
 refreshMeter = function()
 	local c = watchedChar
 	local hero = currentHero
@@ -1986,13 +1551,19 @@ function HUD.WatchCharacter(c: Model)
 	end
 	table.clear(watchConns)
 	watchedChar = c
+	watchedHum = c:FindFirstChildOfClass("Humanoid")
 	table.insert(watchConns, c:GetAttributeChangedSignal("FormName"):Connect(refreshForm))
 	table.insert(watchConns, c:GetAttributeChangedSignal("FormEnd"):Connect(refreshForm))
 	table.insert(watchConns, c:GetAttributeChangedSignal("Meter"):Connect(refreshMeter))
 	refreshForm()
 	refreshMeter()
-	for key in recastInfo do
+	HUD.ResetCooldowns()
+end
+
+function HUD.ResetCooldowns()
+	for key, slot in slots do
 		HUD.SetRecast(key, 0)
+		slot.readyAt, slot.total, slot.ready = 0, 0, true
 	end
 end
 
@@ -2029,7 +1600,7 @@ function HUD.Notice(text: string, sub: string?, color: Color3?, small: boolean?)
 	noticeToken += 1
 	local my = noticeToken
 	noticeText.Text = text
-	noticeText.TextSize = if small then 54 else 100
+	noticeSize.MaxTextSize = if small then 30 else 54
 	noticeSub.Text = sub or ""
 	noticeGrad.Color = ColorSequence.new(WHITE, color or GOLD)
 	noticeText.TextTransparency = 0
@@ -2037,7 +1608,7 @@ function HUD.Notice(text: string, sub: string?, color: Color3?, small: boolean?)
 	noticeStroke.Transparency = 0
 	noticeSubStroke.Transparency = 0
 	notice.Visible = true
-	pop(noticeScale, 2, 0.3)
+	pop(noticeScale, 0.9, 0.2)
 	task.delay(2.4, function()
 		if my ~= noticeToken then
 			return
@@ -2270,24 +1841,32 @@ RunService.RenderStepped:Connect(function(dt)
 				pop(s.scale, 1.25, 0.35)
 			end
 		end
-		-- on cooldown: the shade melts from top to bottom and seconds tick;
-		-- if the ability can be pressed again, the diamond glows and shows its letter
-		local cooling = not s.ready and rc == nil
-		local number = cooling and s.total >= 1
-		s.shade.Visible = cooling
-		if cooling then
-			s.shadeGrad.Transparency = shadeSeq(1 - left / math.max(s.total, 0.01))
-		end
-		s.cdText.Text = if number then (if left >= 1 then tostring(math.ceil(left)) else string.format("%.1f", left)) else ""
-		s.key.TextTransparency = if number then 1 else 0
-		s.keyStroke.Transparency = if number then 1 else 0
-		s.border.Transparency = if cooling then 0.5 else 0
+		local cooling = not s.ready and not rc
+		local progress = if rc then (rc.untilT - now) / rc.window
+			elseif cooling then 1 - left / math.max(s.total, 0.01) else 1
+		s.accent.Size = UDim2.fromScale(math.clamp(progress, 0, 1), 4 / 92)
+		s.key.TextColor3 = if rc then INK elseif cooling then MUTED else WHITE
+		s.cdText.TextColor3 = if rc then INK else SOFT
+		s.cdText.Text = if rc then string.format("%.1f", rc.untilT - now)
+			elseif cooling then (if left >= 1 then tostring(math.ceil(left)) else string.format("%.1f", left))
+			else ""
 		if rc then
-			s.glow.BackgroundTransparency = 0.3 + 0.25 * math.sin(now * 9)
+			s.glow.BackgroundTransparency = 0.08 + 0.07 * math.sin(now * 9)
 		end
-		if s.borderGrad then
-			s.borderGrad.Rotation = (now * 140) % 360
-		end
+	end
+
+	-- Combat lock and immunity use server time, including the period after standing up.
+	if mode == "arena" and watchedChar and watchedHum then
+		local t = workspace:GetServerTimeNow()
+		local remaining = (watchedHum:GetAttribute("LastCombatTime") or 0) + Rules.CombatLock - t
+		lobbyTile.Text = if remaining > 0 then string.format("LOBBY  %ds", math.ceil(remaining)) else "LOBBY"
+		local protection = (watchedHum:GetAttribute("ProtectedUntil") or 0) - t
+		combatStatus.Text = if watchedChar:FindFirstChild("SpawnShield") then "SPAWN SHIELD"
+			elseif watchedChar:GetAttribute("Ragdoll") then "KNOCKED DOWN"
+			elseif protection > 0 then string.format("PROTECTED   %.1fs", protection)
+			elseif watchedHum:GetAttribute("Grabbed") then "GRABBED"
+			elseif (watchedHum:GetAttribute("StunUntil") or 0) > t then "STUNNED"
+			else ""
 	end
 
 	-- transformation timer
@@ -2313,11 +1892,8 @@ RunService.RenderStepped:Connect(function(dt)
 		e.BackgroundTransparency = 1 - a
 	end
 
-	if cardHolder.Visible and lobbyLayer.Visible then
-		rays.Rotation = (now * 12) % 360
-		if previewModel then
-			previewModel:PivotTo(CFrame.Angles(0, math.sin(now * 0.9) * 0.6, 0))
-		end
+	if cardHolder.Visible and lobbyLayer.Visible and previewModel then
+		previewModel:PivotTo(CFrame.Angles(0, math.sin(now * 0.9) * 0.28, 0))
 	end
 end)
 

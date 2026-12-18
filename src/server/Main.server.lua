@@ -43,15 +43,14 @@ Players.RespawnTime = Config.RespawnTime
 
 Combat.Init(FXRemote)
 Combat.SetHeroes(Heroes)
-Lobby.Setup(Heroes, Combat, NotifyRemote, MenuRemote)
 
 ---------------------------------------------------------------------
 -- Per-player state
 ---------------------------------------------------------------------
 type Recast = { Until: number, Data: any }
 type State = {
-	combo: number,
-	lastHit: number,
+	generation: number,
+	abilities: { [string]: { [string]: number } },
 	cd: { [string]: number },
 	busyUntil: number,
 	recast: { [string]: Recast },
@@ -63,11 +62,41 @@ local states: { [Player]: State } = {}
 local function getState(player: Player): State
 	local s = states[player]
 	if not s then
-		s = { combo = 0, lastHit = 0, cd = {}, busyUntil = 0, recast = {} }
+		s = { generation = 0, abilities = {}, cd = {}, busyUntil = 0, recast = {} }
 		states[player] = s
 	end
 	return s
 end
+
+-- Keep dash and melee global. Store E and R deadlines per hero for this life.
+local function enterArena(player: Player)
+	local state = getState(player)
+	local heroId = player:GetAttribute("Hero")
+	local saved = state.abilities[heroId] or {}
+	local t = os.clock()
+	local remaining = {}
+	for _, slot in { "E", "R" } do
+		state.cd[slot] = saved[slot] or 0
+	end
+	for slot, deadline in state.cd do
+		remaining[slot] = math.max(0, deadline - t)
+	end
+	CooldownRemote:FireClient(player, "Sync", remaining)
+end
+
+local function tryLeaveArena(player: Player): boolean
+	local state = getState(player)
+	if state.busyUntil > os.clock() then
+		return false
+	end
+	state.abilities[player:GetAttribute("Hero")] = { E = state.cd.E, R = state.cd.R }
+	state.generation += 1
+	state.swing = nil
+	table.clear(state.recast)
+	return true
+end
+
+Lobby.Setup(Heroes, Combat, NotifyRemote, MenuRemote, enterArena, tryLeaveArena)
 
 ---------------------------------------------------------------------
 -- LMB melee (rules and numbers in Shared/Balance.lua):
@@ -82,12 +111,16 @@ local function doM1(player: Player, state: State, char: Model, root: BasePart, a
 	b.Color = if m then m.Color else nil
 	local speed = Combat.Mod(char, "M1Speed", 1)
 
-	Combat.PlayAnim(char, if m and m.Anim then m.Anim else "Punch1", player)
+	Combat.PlayAnim(char, if m and m.Anim then m.Anim else "Punch1", player, speed)
 	if m then
 		Combat.FX("M1", { Char = char, Hero = hero.Id, Index = 1 }, player)
 	end
 
+	local generation = state.generation
 	task.delay(b.Windup / speed, function()
+		if generation ~= state.generation then
+			return
+		end
 		local hum = char:FindFirstChildOfClass("Humanoid")
 		if not root.Parent or not hum or hum.Health <= 0 or Combat.IsStunned(hum) or root.Anchored then
 			return -- knocked down during the wind-up
@@ -173,22 +206,25 @@ local function makeCtx(player: Player, state: State, slot: string, hero: any, ch
 		Slot = slot,
 		Data = nil :: any,
 	}
+	local generation = state.generation
+	function ctx.IsCurrent(): boolean
+		return state.generation == generation and player.Character == char
+			and char.Parent ~= nil and hum.Health > 0 and player:GetAttribute("InArena") == true
+	end
 	-- can the ability continue (not dead, not stunned during the wind-up)
 	function ctx.CanContinue(): boolean
-		return char.Parent ~= nil
-			and hum.Health > 0
-			and player:GetAttribute("InArena") == true
-			and not Combat.IsStunned(hum)
+		return ctx.IsCurrent() and not Combat.IsStunned(hum)
 	end
 	-- open the second press of this ability (if it has a Recast)
 	function ctx.OpenRecast(window: number?, data: any?)
 		local r = hero[slot] and hero[slot].Recast
-		if not r then
+		if not r or not ctx.CanContinue() then
 			return
 		end
 		local w = window or r.Window or 3
 		state.recast[slot] = { Until = os.clock() + w, Data = data }
-		CooldownRemote:FireClient(player, slot, math.max(0, (state.cd[slot] or 0) - os.clock()), w, r.Name)
+		CooldownRemote:FireClient(player, slot, math.max(0, (state.cd[slot] or 0) - os.clock()), w, r.Name,
+			workspace:GetServerTimeNow() + w)
 	end
 	function ctx.CloseRecast()
 		if state.recast[slot] then
@@ -212,7 +248,7 @@ local function makeCtx(player: Player, state: State, slot: string, hero: any, ch
 			local r = (h.Parent :: Model):FindFirstChild("HumanoidRootPart") :: BasePart?
 			if r then
 				local d = (r.Position - root.Position).Magnitude
-				if d < bestDist then
+				if d < bestDist and Combat.CanTarget(h) then
 					best, bestDist = h, d
 				end
 			end
@@ -241,7 +277,7 @@ ActionRemote.OnServerEvent:Connect(function(player: Player, action: any, aimPos:
 	if type(action) ~= "string" or not VALID[action] then
 		return
 	end
-	if typeof(aimPos) ~= "Vector3" or aimPos ~= aimPos then
+	if typeof(aimPos) ~= "Vector3" or not (aimPos.Magnitude < math.huge) then
 		return
 	end
 	if not player:GetAttribute("InArena") then
@@ -293,6 +329,13 @@ ActionRemote.OnServerEvent:Connect(function(player: Player, action: any, aimPos:
 		return
 	end
 
+	-- Attacking gives up the spawn shield. Other ForceFields belong to passives.
+	if action ~= "Q" then
+		local shield = char:FindFirstChild("SpawnShield")
+		if shield then
+			shield:Destroy()
+		end
+	end
 	local cooldown: number
 	if action == "M1" then
 		cooldown = doM1(player, state, char, root, aim)
@@ -335,7 +378,9 @@ local function onCharacter(player: Player, char: Model)
 	st.cd = {}
 	st.recast = {}
 	st.busyUntil = 0
-	st.combo = 0
+	st.generation += 1
+	st.abilities = {}
+	st.swing = nil
 
 	local hum = char:WaitForChild("Humanoid") :: Humanoid
 	hum.WalkSpeed = Config.BaseSpeed
@@ -345,6 +390,7 @@ local function onCharacter(player: Player, char: Model)
 	Lobby.ApplyHero(player, char)
 
 	hum.Died:Connect(function()
+		Combat.BreakGrabsBy(char)
 		Combat.Ragdoll(char)
 		if not player:GetAttribute("InArena") then
 			return
@@ -394,6 +440,9 @@ for _, p in Players:GetPlayers() do
 end
 
 Players.PlayerRemoving:Connect(function(player)
+	if player.Character then
+		Combat.BreakGrabsBy(player.Character)
+	end
 	states[player] = nil
 end)
 

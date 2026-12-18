@@ -365,7 +365,7 @@ return {
 
 	Passive = {
 		Name = "Pochita's Cord",
-		Description = "Hits heal. Once per life, after a lethal hit he pulls the cord and gets back up",
+		Description = "Heal on hit. Survive one lethal hit per life.",
 		Lifesteal = B.Passive.Lifesteal,
 		OnLethal = function(char: Model, hum: Humanoid, C: any): boolean
 			if char:GetAttribute("CordUsed") then
@@ -395,7 +395,7 @@ return {
 		Cooldown = B.E.Cooldown,
 		Anim = "DenjiChainThrow",
 		Lock = 0.35,
-		Description = "A saw on a chain pulls the enemy in. Press E again to fly to them",
+		Description = "Pull a target in and launch them. Press E again to dash in and slam them.",
 		Run = function(ctx)
 			local C = ctx.Combat
 			task.wait(0.12)
@@ -412,7 +412,7 @@ return {
 				OnHit = function(hum: Humanoid)
 					local vChar = hum.Parent :: Model
 					local vRoot = vChar and vChar:FindFirstChild("HumanoidRootPart") :: BasePart?
-					if not C.Damage(ctx.Player, hum, B.E.Hit, { Stun = 1.1, StunSpeed = 0, Color = COLOR }) then
+					if not ctx.CanContinue() or not C.Damage(ctx.Player, hum, B.E.Hit, { Stun = 1.1, StunSpeed = 0, Color = COLOR }) then
 						return
 					end
 					if not vRoot or not ctx.Root.Parent then
@@ -430,6 +430,9 @@ return {
 					-- and launch them with the saw
 					C.PlayAnim(ctx.Character, "DenjiUpper")
 					task.wait(0.12)
+					if not ctx.CanContinue() or not vRoot.Parent then
+						return
+					end
 					C.HeroFX(ctx, "SawSparks", { Pos = vRoot.Position })
 					C.Damage(ctx.Player, hum, B.E.Uppercut, {
 						Knockback = Vector3.new(0, 54, 0) + ctx.Aim * 6,
@@ -460,12 +463,15 @@ return {
 				C.HeroFX(ctx, "ChainPull", { Char = ctx.Character, Target = vChar, Time = 0.3 })
 				C.HeroFX(ctx, "Rev", { Char = ctx.Character, Quiet = true })
 				-- fly along the chain straight at the enemy and brake next to them
-				C.Dash(ctx, { Target = vRoot, Speed = 120, Time = 0.45, Stop = 4 })
-				if not ctx.CanContinue() or hum.Health <= 0 then
+				local contact = C.Dash(ctx, { Target = vRoot, Speed = 120, Time = 0.45, Stop = 4 })
+				if contact ~= hum or not ctx.CanContinue() or hum.Health <= 0 then
 					return
 				end
 				C.PlayAnim(ctx.Character, "DenjiSaw4", nil, 1.4)
 				task.wait(0.12)
+				if not ctx.CanContinue() or not vRoot.Parent or (vRoot.Position - ctx.Root.Position).Magnitude > B.E.RecastRange then
+					return
+				end
 				C.HeroFX(ctx, "SawSparks", { Pos = vRoot.Position })
 				local away = (vRoot.Position - ctx.Root.Position) * Vector3.new(1, 0, 1)
 				away = if away.Magnitude > 0.1 then away.Unit else ctx.Aim
@@ -489,7 +495,7 @@ return {
 		Anim = "DenjiRev",
 		Lock = 0.7,
 		Ultimate = true,
-		Description = "Dash with the saws: whoever he catches gets sawed",
+		Description = "Dash forward and grab an enemy. Spin to hit nearby targets on a miss.",
 		Run = function(ctx)
 			local C = ctx.Combat
 			C.HeroFX(ctx, "Rev", { Char = ctx.Character })
@@ -530,6 +536,10 @@ return {
 				end
 				C.PlayAnim(ctx.Character, if i % 2 == 1 then "DenjiSaw1" else "DenjiSaw2", nil, 1.8)
 				task.wait(0.09)
+				if not g.Active or not ctx.CanContinue() then
+					g.Release()
+					return
+				end
 				C.Damage(ctx.Player, victim, B.R.Tick, { Color = COLOR })
 				C.HeroFX(ctx, "SawSparks", { Pos = vRoot.Position, Small = true })
 				task.wait(0.13)
@@ -537,6 +547,10 @@ return {
 			if g.Active and victim.Health > 0 then
 				C.PlayAnim(ctx.Character, "DenjiSaw4", nil, 1.2)
 				task.wait(0.2)
+				if not g.Active or not ctx.CanContinue() then
+					g.Release()
+					return
+				end
 				C.HeroFX(ctx, "SawSparks", { Pos = vRoot.Position })
 				C.Damage(ctx.Player, victim, B.R.Final, { Stun = 1.2, StunSpeed = 0, Heavy = true, Color = BLOOD })
 			end
