@@ -5,3 +5,6 @@
 # screenshots and temp files
 screenshots/
 mcp-out/
+
+# local AI assistant settings
+.claude/

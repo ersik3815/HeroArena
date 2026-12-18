@@ -34,6 +34,8 @@ Guts’ LMB is the Dragon Slayer: slow, wide swings that also cut projectiles ou
 
 There are two training dummies in the arena. They refill their health after 5 seconds without being hit and walk back home if knocked away. The arena has no invisible walls; the old walls are kept in `ServerStorage → ArenaBoundsOff` if you ever want them back.
 
+Working on the code (or giving it to an AI)? Read **AGENTS.md** first: architecture, names other code depends on, and the rules that keep things from breaking.
+
 ## Running it
 
 1. Open `HeroArena.rbxl` in Roblox Studio.
