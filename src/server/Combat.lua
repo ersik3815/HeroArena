@@ -8,6 +8,7 @@ local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Ragdoll = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ragdoll"))
 
 local Combat = {}
 
@@ -105,6 +106,10 @@ end
 -- Stuns, slows, knockback
 ---------------------------------------------------------------------
 function Combat.IsStunned(hum: Humanoid): boolean
+	local char = hum.Parent
+	if char and char:GetAttribute("Ragdoll") == true then
+		return true -- knocked down and still lying
+	end
 	return (hum:GetAttribute("StunUntil") or 0) > now()
 end
 
@@ -273,6 +278,8 @@ export type DamageOptions = {
 	Freeze: boolean?,
 	Down: number?, -- knocked down by melee: how long they lie
 	Protect: number?, -- seconds of protection after a knockdown
+	Ragdoll: boolean?, -- melee knockdown: the body goes loose and flies (Combat.RagdollKnock)
+	HitStop: number?, -- the hit freezes both fighters this long before the body flies
 }
 
 -- All heroes (Main passes the list at startup): needed for passives
@@ -378,6 +385,8 @@ function Combat.Damage(attacker: Player?, hum: Humanoid, amount: number, opts: D
 		Stun = if o.Down then nil else hardStun,
 		Down = if armor then nil else o.Down,
 		Protect = if armor then nil else o.Protect,
+		Ragdoll = if armor then nil else o.Ragdoll,
+		HitStop = o.HitStop,
 		Armor = armor or nil,
 	})
 	return true
@@ -395,21 +404,31 @@ end
 function Combat.KnockDown(attacker: Player?, hum: Humanoid, b: { [string]: any }, dir: Vector3): boolean
 	local char = hum.Parent :: Model
 	local ok = Combat.Damage(attacker, hum, b.Damage, {
-		Knockback = dir * b.Knockback + Vector3.new(0, b.Lift, 0),
-		KnockTime = 0.2,
 		Stun = b.DownTime,
 		StunSpeed = 0,
 		Heavy = true,
 		Color = b.Color,
 		Down = b.DownTime,
 		Protect = b.DownTime + b.ProtectAfter,
+		Ragdoll = true,
+		HitStop = b.HitStop,
 	})
-	if not ok or hum.Health <= 0 then
+	if not ok then
 		return ok
 	end
 	-- armored heroes (Berserker Armor etc.) can't be knocked down and get no protection
 	if Combat.Mod(char, "Armor", false) == true then
 		return true
+	end
+	-- the hit freezes both for a moment, then the body flies off tumbling
+	local velocity = dir * b.Knockback + Vector3.new(0, b.Lift, 0)
+	task.delay(b.HitStop or 0, function()
+		if char.Parent then
+			Combat.RagdollKnock(char, hum, velocity, b.Spin or 0, b.DownTime)
+		end
+	end)
+	if hum.Health <= 0 then
+		return ok
 	end
 	hum:SetAttribute("ProtectedUntil", now() + b.DownTime + b.ProtectAfter)
 	-- if they were holding someone in a grab, let go
@@ -646,6 +665,136 @@ function Combat.Ragdoll(char: Model)
 			end
 		end
 	end
+end
+
+---------------------------------------------------------------------
+-- Knockdown ragdoll: the joints go loose so the body tumbles through the air and
+-- flops on the ground, then they snap back and the hero stands up. Whoever owns the
+-- body (the player's own client, or the server for dummies) switches the Humanoid to
+-- the Physics state while the character's "Ragdoll" attribute is on.
+---------------------------------------------------------------------
+local ragdollToken: { [Model]: number } = {}
+
+-- loose: joints become ball joints and body parts collide; not loose puts it all back
+local function setLoose(char: Model, loose: boolean)
+	for _, d in char:GetDescendants() do
+		if d:IsA("AnimationConstraint") then
+			if d.Name ~= "Root" then
+				d.Enabled = not loose
+			end
+		elseif d:IsA("BallSocketConstraint") then
+			-- remember how the rig had it, and put it back exactly like that
+			if loose then
+				if d:GetAttribute("KnockWasOn") == nil then
+					d:SetAttribute("KnockWasOn", d.Enabled)
+				end
+				d.Enabled = true
+			else
+				local was = d:GetAttribute("KnockWasOn")
+				d.Enabled = if was ~= nil then was else false
+				d:SetAttribute("KnockWasOn", nil)
+			end
+		elseif d:IsA("Motor6D") then
+			if d.Name ~= "Root" and d.Name ~= "RootJoint" and d.Part0 and d.Part1 then
+				-- old-style joints get a ball joint the first time
+				local name = "KnockSocket_" .. d.Name
+				if loose and not d.Part1:FindFirstChild(name) then
+					local a0 = Instance.new("Attachment")
+					a0.Name = name .. "_A0"
+					a0.CFrame = d.C0
+					a0.Parent = d.Part0
+					local a1 = Instance.new("Attachment")
+					a1.Name = name .. "_A1"
+					a1.CFrame = d.C1
+					a1.Parent = d.Part1
+					local bs = Instance.new("BallSocketConstraint")
+					bs.Name = name
+					bs.Attachment0 = a0
+					bs.Attachment1 = a1
+					bs.Parent = d.Part1
+				end
+				d.Enabled = not loose
+			end
+		elseif d:IsA("BasePart") and d.Parent == char and d.Name ~= "HumanoidRootPart" then
+			-- body parts collide while loose, so they land on the ground instead of sinking in
+			if loose then
+				if d:GetAttribute("KnockCollide") == nil then
+					d:SetAttribute("KnockCollide", d.CanCollide)
+				end
+				d.CanCollide = true
+			elseif d:GetAttribute("KnockCollide") ~= nil then
+				d.CanCollide = d:GetAttribute("KnockCollide")
+				d:SetAttribute("KnockCollide", nil)
+			end
+		end
+	end
+end
+
+-- Throws a body: pushes its root for `time` seconds and spins it head over heels
+local function launch(root: BasePart, velocity: Vector3, spin: number, time: number)
+	local att = Instance.new("Attachment")
+	att.Name = "LaunchAttachment"
+	att.Parent = root
+	local lv = Instance.new("LinearVelocity")
+	lv.Attachment0 = att
+	lv.MaxForce = 1e6
+	lv.RelativeTo = Enum.ActuatorRelativeTo.World
+	lv.VectorVelocity = velocity
+	lv.Parent = root
+	local flat = velocity * Vector3.new(1, 0, 1)
+	if spin ~= 0 and flat.Magnitude > 0.1 then
+		local av = Instance.new("AngularVelocity")
+		av.Attachment0 = att
+		av.MaxTorque = 1e6
+		av.RelativeTo = Enum.ActuatorRelativeTo.World
+		-- the head leads the flight: the body goes over backwards
+		av.AngularVelocity = -flat.Unit:Cross(Vector3.yAxis) * spin
+		av.Parent = root
+		Debris:AddItem(av, time)
+	end
+	Debris:AddItem(lv, time)
+	Debris:AddItem(att, time)
+end
+
+-- Melee knockdown: the body goes loose, flies off with `velocity`, lies there
+-- `duration` seconds, then stands up where it landed
+function Combat.RagdollKnock(char: Model, hum: Humanoid, velocity: Vector3, spin: number, duration: number)
+	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root or root.Anchored then
+		return
+	end
+	local token = (ragdollToken[char] or 0) + 1
+	ragdollToken[char] = token
+	local owner = Players:GetPlayerFromCharacter(char)
+	setLoose(char, true)
+	-- the whole loose body is simulated by one machine: the player's client, or the server
+	for _, p in char:GetChildren() do
+		if p:IsA("BasePart") then
+			pcall(p.SetNetworkOwner, p, owner)
+		end
+	end
+	char:SetAttribute("Ragdoll", true)
+	if not owner then
+		hum:ChangeState(Enum.HumanoidStateType.Physics)
+	end
+	launch(root, velocity, spin, 0.15)
+	task.delay(duration, function()
+		if ragdollToken[char] ~= token then
+			return
+		end
+		ragdollToken[char] = nil
+		if not char.Parent or hum.Health <= 0 then
+			return -- a dead body stays loose
+		end
+		setLoose(char, false)
+		char:SetAttribute("Ragdoll", nil)
+		if not owner then
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			root.CFrame = Ragdoll.StandUpCFrame(root, hum)
+			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end
+	end)
 end
 
 ---------------------------------------------------------------------

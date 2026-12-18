@@ -16,8 +16,10 @@ Balance.Melee = {
 	Windup = 0.14, -- wind-up: time from click to hit
 	Reach = 4.2, -- how far in front of the hero the hit reaches
 	Box = Vector3.new(6, 6, 6), -- size of the hit zone
-	Knockback = 55, -- forward knockback
-	Lift = 22, -- and upward
+	Knockback = 62, -- how hard the body flies away
+	Lift = 26, -- and upward
+	Spin = 9, -- how fast the body tumbles head over heels while flying
+	HitStop = 0.08, -- both fighters freeze this long on the hit, then the body flies
 	DownTime = 1.8, -- how long the victim lies down
 	ProtectAfter = 1.0, -- protection lasts this long after standing up
 }

@@ -740,6 +740,91 @@ function Effects.Burst(name: string, at: Vector3, scale: number?)
 	end
 end
 
+-- White smoke puff where a knockdown hit lands
+function Effects.Puff(pos: Vector3, scale: number?)
+	local k = scale or 1
+	Effects.Emit(pos, "Smoke", math.floor(14 * k), {
+		Color = ColorSequence.new(WHITE, Color3.fromRGB(215, 215, 225)),
+		Size = NS({ KP(0, 1.4 * k), KP(1, 4.4 * k) }),
+		Transparency = NS({ KP(0, 0.05), KP(0.5, 0.45), KP(1, 1) }),
+		Lifetime = NumberRange.new(0.22, 0.45),
+		Speed = NumberRange.new(20 * k, 36 * k),
+		Drag = 9,
+		Acceleration = Vector3.zero,
+		LightEmission = 0.25,
+	})
+end
+
+-- A knocked-down body flying away: a white wind streak behind it, then a dust burst,
+-- a ring and a thud where it first hits the ground
+function Effects.KnockFlight(char: Model, delay: number?)
+	task.delay(delay or 0, function()
+		local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+		if not torso or not torso:IsA("BasePart") then
+			return
+		end
+		local a0 = Instance.new("Attachment")
+		a0.Position = Vector3.new(0, 0.55, 0)
+		a0.Parent = torso
+		local a1 = Instance.new("Attachment")
+		a1.Position = Vector3.new(0, -0.55, 0)
+		a1.Parent = torso
+		local trail = Instance.new("Trail")
+		trail.Attachment0 = a0
+		trail.Attachment1 = a1
+		trail.FaceCamera = true
+		trail.Lifetime = 0.22
+		trail.MinLength = 0.1
+		trail.LightEmission = 0.5
+		trail.Color = ColorSequence.new(WHITE)
+		trail.Transparency = NS({ KP(0, 0.3), KP(1, 1) })
+		trail.WidthScale = NS({ KP(0, 1), KP(1, 0.3) })
+		trail.Parent = torso
+		Debris:AddItem(trail, 0.75)
+		Debris:AddItem(a0, 0.75)
+		Debris:AddItem(a1, 0.75)
+		Effects.Sound(Config.Sounds.Swing, torso, 0.55, 0.65)
+
+		-- the first time the body comes down to the ground
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { char, folder }
+		local start = os.clock()
+		local conn: RBXScriptConnection
+		conn = RunService.Heartbeat:Connect(function()
+			local age = os.clock() - start
+			if not torso.Parent or age > 1.6 then
+				conn:Disconnect()
+				return
+			end
+			if age < 0.15 then
+				return
+			end
+			local hit = workspace:Raycast(torso.Position, Vector3.new(0, -2.4, 0), params)
+			if not hit then
+				return
+			end
+			conn:Disconnect()
+			local p, groundColor = groundAt(hit.Position)
+			local dust = groundColor:Lerp(WHITE, 0.4)
+			Effects.Emit(p + Vector3.new(0, 0.5, 0), "Smoke", 12, {
+				Color = ColorSequence.new(dust),
+				Size = NS({ KP(0, 1.6), KP(1, 5.5) }),
+				Transparency = NS({ KP(0, 0.25), KP(1, 1) }),
+				Lifetime = NumberRange.new(0.5, 0.9),
+				Speed = NumberRange.new(10, 20),
+				SpreadAngle = Vector2.new(180, 20),
+				Drag = 5,
+				Acceleration = Vector3.new(0, 2, 0),
+			})
+			Effects.Ring(p + Vector3.new(0, 0.2, 0), 1, 7, dust, 0.35, 0.4, 0.2)
+			Effects.Rocks(p, 2.6, 6, 1.2)
+			Effects.Sound(Config.Sounds.PunchHeavy, p, 0.55, 0.6)
+			Effects.Shake(0.3, 0.15, p)
+		end)
+	end)
+end
+
 -- Hit spark: an anime-style star burst, heavier on knockdowns
 function Effects.Impact(pos: Vector3, color: Color3?, heavy: boolean?, slash: boolean?)
 	local c = color or WHITE

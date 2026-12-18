@@ -17,7 +17,7 @@ A Roblox PvP arena for playing with a friend. You spawn in a sky-temple lobby, e
 | **B**, or the **Emotes** tile | emote wheel: click an emote or press 1-8 (stand still; moving or attacking stops it) |
 | **Settings** | turn off screen shake, damage numbers, flashes |
 
-**Melee rule:** whoever lands the first hit knocks the other player down. They lie on the ground for ~2 seconds, and while down (plus 1 second after getting up) nothing can damage them, so nobody can spam-combo. The hit also cancels the ability the victim was using.
+**Melee rule:** whoever lands the first hit knocks the other player down: the hit freezes both for a split second, then the victim flies off tumbling like a rag doll (white streak behind, dust where they land). They lie on the ground for ~2 seconds, and while down (plus 1 second after getting up) nothing can damage them, so nobody can spam-combo. The hit also cancels the ability the victim was using.
 
 ## Heroes
 

@@ -15,6 +15,7 @@ local StarterGui = game:GetService("StarterGui")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Balance = require(Shared:WaitForChild("Balance"))
+local Ragdoll = require(Shared:WaitForChild("Ragdoll"))
 local AnimPlayer = require(script.Parent:WaitForChild("AnimPlayer"))
 local Effects = require(script.Parent:WaitForChild("Effects"))
 local HUD = require(script.Parent:WaitForChild("HUD"))
@@ -154,6 +155,9 @@ local function canAct(): boolean
 	end
 	if root.Anchored then
 		return false -- grabbed
+	end
+	if char:GetAttribute("Ragdoll") then
+		return false -- knocked down and still lying
 	end
 	if not player:GetAttribute("InArena") then
 		return false
@@ -355,7 +359,7 @@ RunService.RenderStepped:Connect(function()
 		return
 	end
 	-- during an attack, face where we aim
-	if os.clock() < faceUntil and h.Health > 0 then
+	if os.clock() < faceUntil and h.Health > 0 and not (char and char:GetAttribute("Ragdoll")) then
 		h.AutoRotate = false
 		local flat = (getAim() - r.Position) * Vector3.new(1, 0, 1)
 		if flat.Magnitude > 1 then
@@ -395,6 +399,22 @@ local function onCharacter(c: Model)
 		HUD.ShowDeath(Config.RespawnTime)
 		Effects.ScreenFlash(Color3.fromRGB(255, 40, 60), 0.35, 0.9)
 		Effects.Shake(0.6, 0.4)
+	end)
+	-- knocked down by melee: the server makes our body loose; we own it, so we switch
+	-- the Humanoid to Physics (it stops standing itself up) and later stand it back up
+	c:GetAttributeChangedSignal("Ragdoll"):Connect(function()
+		local r = c:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not r or h.Health <= 0 then
+			return
+		end
+		if c:GetAttribute("Ragdoll") then
+			h:ChangeState(Enum.HumanoidStateType.Physics)
+		else
+			r.AssemblyLinearVelocity = Vector3.zero
+			r.AssemblyAngularVelocity = Vector3.zero
+			r.CFrame = Ragdoll.StandUpCFrame(r, h)
+			h:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end
 	end)
 	workspace.CurrentCamera.FieldOfView = BASE_FOV
 end
@@ -447,10 +467,15 @@ function FX.Hit(d)
 		AnimPlayer.Play(victim, if heavy then "HitHeavy" elseif hitSide[victim] then "Hit1" else "Hit2")
 		AnimPlayer.Pause(victim, if heavy then 0.12 else 0.06)
 		if d.Down then
-			-- knocked down: lies, then gets up
+			-- knocked down: flies off as a ragdoll (or lies in a pose), then gets up
 			local v = victim :: Model
-			AnimPlayer.Loop(v, "Downed", d.Down)
-			task.delay(d.Down, function()
+			local stop = if d.Ragdoll then d.HitStop or 0 else 0
+			if d.Ragdoll then
+				Effects.KnockFlight(v, stop)
+			else
+				AnimPlayer.Loop(v, "Downed", d.Down)
+			end
+			task.delay(d.Down + stop, function()
 				if v.Parent then
 					AnimPlayer.Play(v, "GetUp")
 				end
@@ -478,6 +503,9 @@ function FX.Hit(d)
 	end
 	local aHero = heroOf(attacker)
 	Effects.Impact(contact, d.Color or Color3.fromRGB(255, 236, 160), heavy, aHero and aHero.M1 and aHero.M1.Slash)
+	if d.Down then
+		Effects.Puff(contact, 1)
+	end
 
 	local mine = attacker ~= nil and attacker == me
 	local hurtMe = victim ~= nil and victim == me
@@ -501,6 +529,9 @@ function FX.Hit(d)
 	end
 	if mine then
 		HUD.AddCombo()
+		if d.Down then
+			fovPunch(-6, 0.3)
+		end
 	end
 	if hurtMe then
 		HUD.DamageFlash(heavy)
