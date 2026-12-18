@@ -27,8 +27,9 @@ A Roblox PvP arena for playing with a friend. You spawn in a sky-temple lobby, e
 | Denji | Chain (press again: ride the chain) | Meat Grinder (grab) | Hits heal; once per life gets back up after dying |
 | Reze | Pin Pull: blast around her, then bomb form | Carpet Bombing: homing bomb, chases the enemy up into the sky | — |
 | Guts | Arsenal: fan of throwing knives (press again: point-blank arm cannon that throws him back) | Berserker Armor: 12 s, harder and faster hits, can’t be knocked down (press again: 8-hit Frenzy); costs 15% health when it ends | The Brand: the less health, the harder he hits (up to +50%) |
+| Simon | Ground Drills: drills burst up in a line and toss enemies (press again: dive underground and pop out at the end) | Giga Drill Break: leaps, grows a giant drill and falls on the enemy; a hit starts a drilling scene | Spiral Power: hits fill the Spiral bar; full bar = huge drill for 8 s, +30% damage |
 
-Guts’ LMB is the Dragon Slayer: slow, wide swings that also cut projectiles out of the air. Coming next: Simon and Kamina (their lobby statues are already in the place).
+Guts’ LMB is the Dragon Slayer: slow, wide swings that also cut projectiles out of the air. Simon’s LMB is a spinning drill jab. Coming next: Kamina (his lobby statue is already in the place).
 
 **Maps:** the Colosseum (day) and Neon City (a night street crossing with neon signs). One map is active for everybody so friends always meet; switch it with **F** at the portal, and the portal sign shows which one is on. Each map has its own spawn points and dummy spots in `GameSpots` (`ArenaSpawns`/`DummySpots`, `CitySpawns`/`CityDummySpots`); the list of maps is `MAPS` in `src/server/Lobby.lua`, and `src/client/MapMood.client.lua` switches the lighting to night while you are in the city.
 

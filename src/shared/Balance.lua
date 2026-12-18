@@ -96,6 +96,31 @@ Balance.Guts = {
 	Passive = { MaxBonus = 0.5 }, -- the Brand: up to +50% damage when almost dead
 }
 
+Balance.Simon = {
+	-- the spinning drill: quick jabs
+	M1 = { Damage = 9, Cooldown = 0.9, Windup = 0.12, Reach = 4.6 },
+	E = {
+		Cooldown = 8,
+		Hit = 8, -- each enemy tossed up by the drills from the ground
+		Length = 32, -- how far the line of drills goes
+		Pop = 10, -- popping out of the ground at the end of the line (second press)
+		Window = 2.5, -- time to press E again
+	},
+	R = {
+		Cooldown = 20,
+		Range = 45, -- how far he can leap at an enemy
+		Tick = 4, -- each turn of the giant drill in the drilling scene
+		Ticks = 6,
+		Final = 18, -- the last, explosive turn
+		Miss = 12, -- landing with nobody under the drill
+	},
+	Passive = {
+		PerDamage = 0.012, -- Spiral gained per point of damage dealt (about 80 damage fills it)
+		Time = 8, -- how long the huge drill lasts once the Spiral is full
+		Damage = 1.3, -- everything hits 30% harder while it lasts
+	},
+}
+
 -- LMB settings for a hero (shared rules + the hero's own numbers)
 function Balance.MeleeFor(heroId: string?): { [string]: any }
 	local out = table.clone(Balance.Melee)

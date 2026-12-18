@@ -13,14 +13,14 @@ This file is for AI coding assistants (ChatGPT, Codex, Claude) and for the peopl
 
 Done:
 
-- **Heroes:** Denji (Chainsaw Man, Pochita form), Reze (the Bomb girl), Guts (Berserk). Each has LMB, E (with a second press), R ultimate (some with a second press) and a passive.
+- **Heroes:** Denji (Chainsaw Man, Pochita form), Reze (the Bomb girl), Guts (Berserk), Simon (Gurren Lagann). Each has LMB, E (with a second press), R ultimate (some with a second press) and a passive.
 - **Melee rule (LMB):** whoever hits first knocks the other down. The hit freezes both for 0.08 s, then the victim's body goes loose (ragdoll) and flies 20–30 studs. They lie 1.8 s and nothing can damage them while down and for 1 s after getting up.
 - **Maps:** the Colosseum (day) and Neon City (night).
 - **HUD:** lobby title, hero cards with 3D statues, ability diamonds with cooldowns and second presses, health bar, combo counter, kill feed, kill counter (top right), emote wheel (**B**), settings, death screen, ultimate cut-ins.
 - **Effects:** client-side particles, artist-made hit bursts (`ReplicatedStorage.VFX`), screen shake, impact frames, damage numbers.
 - **Training dummies:** two on each map.
 
-Planned: Simon and Kamina (Gurren Lagann; their statues are already in the lobby), more ability animations, a lifetime kill counter saved with DataStore (needs the game published).
+Planned: Kamina (Gurren Lagann; his statue is already in the lobby), more ability animations, a lifetime kill counter saved with DataStore (needs the game published).
 
 ## Repository layout
 
