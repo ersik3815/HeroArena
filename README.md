@@ -16,6 +16,7 @@ A Roblox PvP arena for playing with a friend. You spawn in a sky-temple lobby, e
 | **Lobby** (in the arena) | go back to the lobby (not mid-fight) |
 | **B**, or the **Emotes** tile | emote wheel: click an emote or press 1-8 (stand still; moving or attacking stops it) |
 | **Settings** | turn off screen shake, damage numbers, flashes |
+| **F** at the portal (lobby) | switch the map for everybody: Colosseum or Neon City |
 
 **Melee rule:** whoever lands the first hit knocks the other player down: the hit freezes both for a split second, then the victim flies off tumbling like a rag doll (white streak behind, dust where they land). They lie on the ground for ~2 seconds, and while down (plus 1 second after getting up) nothing can damage them, so nobody can spam-combo. The hit also cancels the ability the victim was using.
 
@@ -26,6 +27,8 @@ A Roblox PvP arena for playing with a friend. You spawn in a sky-temple lobby, e
 | Denji | Chain (press again: ride the chain) | Meat Grinder (grab) | Hits heal; once per life gets back up after dying |
 
 Coming next: Reze, Guts, Simon, Kamina (their lobby statues are already in the place).
+
+**Maps:** the Colosseum (day) and Neon City (a night street crossing with neon signs). One map is active for everybody so friends always meet; switch it with **F** at the portal, and the portal sign shows which one is on. Each map has its own spawn points and dummy spots in `GameSpots` (`ArenaSpawns`/`DummySpots`, `CitySpawns`/`CityDummySpots`); the list of maps is `MAPS` in `src/server/Lobby.lua`, and `src/client/MapMood.client.lua` switches the lighting to night while you are in the city.
 
 There are two training dummies in the arena. They refill their health after 5 seconds without being hit and walk back home if knocked away. The arena has no invisible walls; the old walls are kept in `ServerStorage → ArenaBoundsOff` if you ever want them back.
 

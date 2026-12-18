@@ -371,16 +371,47 @@ local function buildStatue(hero: any, base: CFrame, parent: Instance): Proximity
 end
 
 ---------------------------------------------------------------------
--- Arena: pick a spawn point (far from other players)
+-- Maps: one is active for everybody (switched at the portal in the lobby), so friends
+-- always land on the same one. Each map has its own spawn points and dummy spots in
+-- GameSpots, and an area: whoever falls below FallY or wanders past Radius from Center
+-- gets brought back to a spawn.
 ---------------------------------------------------------------------
-local function pickArenaSpawn(): CFrame
-	local list = spots.ArenaSpawns:GetChildren()
+type MapInfo = {
+	Id: string,
+	Name: string,
+	Spawns: string,
+	Dummies: string,
+	Center: Vector3,
+	Radius: number,
+	FallY: number,
+}
+local MAPS: { MapInfo } = {
+	{ Id = "Colosseum", Name = "Colosseum", Spawns = "ArenaSpawns", Dummies = "DummySpots", Center = Vector3.zero, Radius = 1500, FallY = -60 },
+	{ Id = "City", Name = "Neon City", Spawns = "CitySpawns", Dummies = "CityDummySpots", Center = Vector3.new(2000, 0, 2000), Radius = 300, FallY = -40 },
+}
+local function mapById(id: any): MapInfo
+	for _, m in MAPS do
+		if m.Id == id then
+			return m
+		end
+	end
+	return MAPS[1]
+end
+-- the map the portal and the PLAY button send players to
+local function currentMap(): MapInfo
+	return mapById(workspace:GetAttribute("Map"))
+end
+
+-- Arena: pick a spawn point on a map (far from other players there)
+local function pickArenaSpawn(map: MapInfo): CFrame
+	local folder = spots:FindFirstChild(map.Spawns) or spots.ArenaSpawns
+	local list = folder:GetChildren()
 	local best, bestScore = nil, -1
 	for _, s in list do
 		local score = 1000
 		for _, p in Players:GetPlayers() do
 			local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-			if root and p:GetAttribute("InArena") then
+			if root and p:GetAttribute("InArena") and p:GetAttribute("Map") == map.Id then
 				score = math.min(score, (root.Position - (s :: BasePart).Position).Magnitude)
 			end
 		end
@@ -399,8 +430,10 @@ function Lobby.SendToArena(player: Player)
 		return
 	end
 	Combat.FX("Portal", { Pos = root.Position })
-	local cf = pickArenaSpawn() + Vector3.new(0, 3, 0)
+	local map = currentMap()
+	local cf = pickArenaSpawn(map) + Vector3.new(0, 3, 0)
 	char:PivotTo(cf)
+	player:SetAttribute("Map", map.Id)
 	player:SetAttribute("InArena", true)
 	local ff = Instance.new("ForceField")
 	ff.Parent = char
@@ -596,17 +629,69 @@ function Lobby.Setup(heroList: { [string]: any }, combat: any, notifyRemote: Rem
 		lastTouch[p] = nil
 	end)
 
+	-- map switch next to the portal: changes the map for everybody
+	if workspace:GetAttribute("Map") == nil then
+		workspace:SetAttribute("Map", MAPS[1].Id)
+	end
+	local signLabel: TextLabel? = nil
+	local visual = spots:FindFirstChild("PortalVisual")
+	if visual then
+		for _, d in visual:GetDescendants() do
+			if d:IsA("TextLabel") and d.Name == "PortalSign" then
+				signLabel = d
+			end
+		end
+	end
+	local switchPoint = Instance.new("Attachment")
+	switchPoint.Name = "MapSwitchPoint"
+	switchPoint.Position = Vector3.new(-10, -5, 9)
+	switchPoint.Parent = trigger
+	local mapPrompt = Instance.new("ProximityPrompt")
+	mapPrompt.Name = "MapSwitch"
+	mapPrompt.ActionText = "Change map"
+	mapPrompt.KeyboardKeyCode = Enum.KeyCode.F
+	mapPrompt.HoldDuration = 0
+	mapPrompt.MaxActivationDistance = 12
+	mapPrompt.RequiresLineOfSight = false
+	mapPrompt.Style = Enum.ProximityPromptStyle.Custom
+	mapPrompt:SetAttribute("HeroColor", Color3.fromRGB(80, 220, 255))
+	mapPrompt.Parent = switchPoint
+	local function showMap()
+		local map = currentMap()
+		mapPrompt.ObjectText = "Map: " .. map.Name
+		if signLabel then
+			signLabel.Text = "⚔ " .. string.upper(map.Name) .. " ⚔"
+		end
+	end
+	showMap()
+	local lastSwitch = 0
+	mapPrompt.Triggered:Connect(function(player)
+		if os.clock() - lastSwitch < 1 then
+			return
+		end
+		lastSwitch = os.clock()
+		local i = table.find(MAPS, currentMap()) or 1
+		local nextMap = MAPS[i % #MAPS + 1]
+		workspace:SetAttribute("Map", nextMap.Id)
+		showMap()
+		notify:FireAllClients("text", "Map: " .. nextMap.Name .. " (" .. player.DisplayName .. " switched it)")
+	end)
+
 	-- dummies
 	dummyFolder = workspace:FindFirstChild("Dummies") or Instance.new("Folder")
 	dummyFolder.Name = "Dummies"
 	dummyFolder.Parent = workspace
-	for _, spot in spots.DummySpots:GetChildren() do
-		task.spawn(spawnDummy, (spot :: BasePart).CFrame)
+	for _, map in MAPS do
+		local folder = spots:FindFirstChild(map.Dummies)
+		if folder then
+			for _, spot in folder:GetChildren() do
+				task.spawn(spawnDummy, (spot :: BasePart).CFrame)
+			end
+		end
 	end
 
 	-- safety net: fell off the island or through the ground -> bring them back.
-	-- Fighting outside the arena is fine (fields all around); only players lost past ARENA_LIMIT get returned.
-	local ARENA_LIMIT = 1500
+	-- Fighting outside the arena is fine (fields all around); only players lost past the map's area get returned.
 	task.spawn(function()
 		while true do
 			task.wait(0.5)
@@ -619,9 +704,11 @@ function Lobby.Setup(heroList: { [string]: any }, combat: any, notifyRemote: Rem
 				end
 				local pos = root.Position
 				if player:GetAttribute("InArena") then
-					if pos.Y < -60 or Vector2.new(pos.X, pos.Z).Magnitude > ARENA_LIMIT then
+					local map = mapById(player:GetAttribute("Map"))
+					local off = pos - map.Center
+					if pos.Y < map.FallY or Vector2.new(off.X, off.Z).Magnitude > map.Radius then
 						root.AssemblyLinearVelocity = Vector3.zero
-						char:PivotTo(pickArenaSpawn() + Vector3.new(0, 3, 0))
+						char:PivotTo(pickArenaSpawn(map) + Vector3.new(0, 3, 0))
 					end
 				elseif pos.Y < 285 then
 					root.AssemblyLinearVelocity = Vector3.zero
